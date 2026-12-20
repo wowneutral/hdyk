@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import {
-  BlendFunction, BloomEffect, Effect, EffectAttribute, EffectComposer, EffectPass, GodRaysEffect,
+  BlendFunction, BloomEffect, Effect, EffectAttribute, EffectComposer, EffectPass, FXAAEffect,
   NoiseEffect, Pass, ToneMappingEffect, ToneMappingMode, VignetteEffect,
 } from "postprocessing";
 
@@ -109,13 +109,12 @@ export class SplitRenderPass extends Pass {
 }
 
 export function buildFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, moon: THREE.Mesh) {
-  const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: Math.min(4, renderer.capabilities.maxSamples) });
+  const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   const split = new SplitRenderPass(scene, camera);
   composer.addPass(split);
 
-  const rays = new GodRaysEffect(camera, moon, { density: 0.94, decay: 0.93, weight: 0.4, exposure: 0.5, samples: 48, clampMax: 1, blur: true, resolutionScale: 0.5 });
-  composer.addPass(new EffectPass(camera, rays));
-  const bloom = new BloomEffect({ luminanceThreshold: 0.85, luminanceSmoothing: 0.35, intensity: 1.25, mipmapBlur: true, radius: 0.72 });
+  void moon;
+  const bloom = new BloomEffect({ luminanceThreshold: 0.85, luminanceSmoothing: 0.35, intensity: 1.25, mipmapBlur: true, radius: 0.72, resolutionScale: 0.5 });
   const dream = new DreamEffect();
   composer.addPass(new EffectPass(camera, bloom, dream));
   const ink = new InkEffect();
@@ -126,11 +125,11 @@ export function buildFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camer
   noise.blendMode.opacity.value = 0.12;
   const vignette = new VignetteEffect({ offset: 0.28, darkness: 0.72 });
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
-  composer.addPass(new EffectPass(camera, tone, vignette, noise));
+  composer.addPass(new EffectPass(camera, tone, vignette, noise, new FXAAEffect()));
 
   const u = (e: Effect) => e.uniforms.get("uAmount")!;
   return {
-    composer, split, rays, bloom, vignette,
+    composer, split, bloom, vignette,
     amounts: { dream: u(dream), ink: u(ink), vat: u(vat) },
     setSize(w: number, h: number) { composer.setSize(w, h); },
   };
