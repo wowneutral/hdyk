@@ -4,7 +4,7 @@ import * as THREE from "three";
 import gsap from "gsap";
 import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
 import { Text } from "troika-three-text";
-import serifItalic from "@fontsource/cormorant-garamond/files/cormorant-garamond-latin-400-italic.woff?url";
+import serifItalic from "@fontsource/im-fell-english/files/im-fell-english-latin-400-italic.woff?url";
 import { buildRoom, NOISE, type Room } from "./room";
 import { buildFx } from "./fx";
 
