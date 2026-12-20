@@ -28,7 +28,7 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1200);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 8000);
 
   // ---------------------------------------------------------------- the sky: a real all-sky map
   const skyTex = new THREE.TextureLoader().load(`${BASE}tex/sky_8k.jpg`, () => onReady());
@@ -47,6 +47,26 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   // a sparse layer of near stars, so the sky has depth when the camera moves
   const stars = makeStars();
   scene.add(stars.points);
+
+  // ---------------------------------------------------------------- the galaxy, for the long zoom out after "I think"
+  const galaxy = makeGalaxy();
+  scene.add(galaxy.points);
+  // the one light left: you
+  const you = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+    uniforms: { uAmt: { value: 0 }, uTime: { value: 0 }, uScale: { value: 1 } },
+    vertexShader: `uniform float uScale; varying vec2 vUv; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0,0.0,0.0,1.0); float s = -mv.z * 0.9 * uScale; mv.xy += position.xy * s; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uAmt, uTime; varying vec2 vUv;
+      void main(){ vec2 p = vUv - 0.5; float r = length(p);
+        float pulse = 0.88 + 0.12 * sin(uTime * 1.6);
+        float core = 0.00035 / (r * r + 0.00004) * pulse;
+        float rays = pow(abs(cos(atan(p.y, p.x) * 6.0 + uTime * 0.1)), 40.0) * exp(-r * 9.0) * 0.4;
+        float halo = exp(-r * 12.0) * 0.3;
+        vec3 c = vec3(1.0, 0.82, 0.6) * (core + rays) + vec3(1.0, 0.55, 0.25) * halo;
+        float a = clamp(core + rays + halo, 0.0, 1.0) * uAmt; gl_FragColor = vec4(c * uAmt, a); }`,
+    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false,
+  }));
+  you.renderOrder = 20; you.frustumCulled = false;
+  scene.add(you);
 
   // ---------------------------------------------------------------- the constellation
   const con = new THREE.Group();
@@ -186,6 +206,7 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
     clock.update(now);
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.getElapsed();
     stars.update(t);
+    galaxy.update(t); (you.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
     trail.update(dt);
     ps.lerp(reduce.matches ? new THREE.Vector2() : pointer, 0.04);
     if (!reduce.matches) rig.yaw += dt * 0.012 * rig.drift;
@@ -217,7 +238,7 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   }
 
   return {
-    renderer, scene, camera, rig, con, nodes, links, sky, addNode, link, rise, ignite, flare, remove, clear, trail, project,
+    renderer, scene, camera, rig, con, nodes, links, sky, stars, addNode, galaxy, you, starsDim: stars.dim, skyDim: (sky.material as THREE.ShaderMaterial).uniforms.uDim, link, rise, ignite, flare, remove, clear, trail, project,
     onFrame: (f: (t: number, dt: number) => void) => listeners.push(f),
     pause(p: boolean) { if (p === !running) return; running = !p; renderer.setAnimationLoop(p ? null : loop); },
     snapshot() { composer.render(0); return renderer.domElement.toDataURL("image/jpeg", 0.92); },
@@ -242,17 +263,17 @@ function makeStars() {
   g.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
   g.setAttribute("aCol", new THREE.BufferAttribute(col, 3));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uPx: { value: Math.min(devicePixelRatio, 1.5) } },
+    uniforms: { uTime: { value: 0 }, uPx: { value: Math.min(devicePixelRatio, 1.5) }, uDim: { value: 1 } },
     vertexShader: `attribute float aSeed, aSize; attribute vec3 aCol; uniform float uTime, uPx; varying float vA; varying vec3 vC;
       void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
         vA = (0.75 + 0.25 * sin(uTime * (1.0 + aSeed * 3.0) + aSeed * 40.0)) * min(1.0, aSize * 0.7); vC = aCol;
         gl_PointSize = max(1.0, aSize * uPx * 1.4); }`,
-    fragmentShader: `varying float vA; varying vec3 vC;
-      void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.1, d) * vA; gl_FragColor = vec4(vC * a, a); }`,
+    fragmentShader: `uniform float uDim; varying float vA; varying vec3 vC;
+      void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.1, d) * vA * uDim; gl_FragColor = vec4(vC * a, a); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const points = new THREE.Points(g, mat);
-  return { points, update(t: number) { mat.uniforms.uTime.value = t; } };
+  return { points, dim: mat.uniforms.uDim, update(t: number) { mat.uniforms.uTime.value = t; } };
 }
 
 // ---------------------------------------------------------------- sparks behind rising words
@@ -298,4 +319,59 @@ function makeTrail() {
       g.attributes.position.needsUpdate = true; g.attributes.aLife.needsUpdate = true; g.attributes.aCol.needsUpdate = true;
     },
   };
+}
+
+// ---------------------------------------------------------------- a spiral galaxy made of points: you live two thirds of the way out
+
+function makeGalaxy() {
+  const N = 90000, R = 900, CENTER = new THREE.Vector3(-560, -40, -120);
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N);
+  const c = new THREE.Color();
+  for (let i = 0; i < N; i++) {
+    const core = i < N * 0.22;
+    let x: number, y: number, z: number;
+    if (core) {
+      const r = Math.pow(Math.random(), 2.2) * R * 0.22, a = Math.random() * Math.PI * 2;
+      x = Math.cos(a) * r; z = Math.sin(a) * r * 0.85; y = (Math.random() - 0.5) * R * 0.06 * (1 - r / (R * 0.22));
+      c.setRGB(1.0, 0.82 + Math.random() * 0.1, 0.55 + Math.random() * 0.15);
+    } else {
+      const arm = i % 4, r = R * (0.12 + Math.pow(Math.random(), 0.8) * 0.88);
+      const a = (arm / 4) * Math.PI * 2 + Math.log(r / (R * 0.1)) * 2.1 + (Math.random() - 0.5) * (0.5 + 120 / r);
+      const spread = (Math.random() - 0.5) * R * 0.05;
+      x = Math.cos(a) * r + spread; z = Math.sin(a) * r + spread; y = (Math.random() - 0.5) * R * 0.025;
+      const blue = Math.random();
+      c.setRGB(0.7 + blue * 0.25, 0.8 + blue * 0.15, 1.0);
+      if (Math.random() < 0.04) c.setRGB(1.0, 0.55, 0.7);          // star-forming knots
+    }
+    pos.set([x + CENTER.x, y + CENTER.y, z + CENTER.z], i * 3); col.set([c.r, c.g, c.b], i * 3);
+    size[i] = Math.random() < 0.02 ? 3.5 : 1 + Math.random();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("aCol", new THREE.BufferAttribute(col, 3));
+  g.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uAmt: { value: 0 }, uTime: { value: 0 }, uPx: { value: Math.min(devicePixelRatio, 1.5) }, uCenter: { value: CENTER } },
+    vertexShader: `attribute vec3 aCol; attribute float aSize; uniform float uAmt, uTime, uPx; uniform vec3 uCenter; varying vec3 vC; varying float vA;
+      void main(){
+        vec3 p = position - uCenter;
+        float r = length(p.xz); float ang = uTime * 0.02 * (300.0 / (r + 300.0));     // inner stars orbit faster
+        p.xz = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * p.xz;
+        vec4 mv = modelViewMatrix * vec4(p + uCenter, 1.0); gl_Position = projectionMatrix * mv;
+        vC = aCol; vA = uAmt;
+        gl_PointSize = clamp(aSize * uPx * 900.0 / -mv.z, 0.6, 4.0 * uPx); }`,
+    fragmentShader: `varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA * 0.9; gl_FragColor = vec4(vC * a * 1.3, a); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const points = new THREE.Points(g, mat);
+  points.frustumCulled = false;
+  // the bright bulge at the middle
+  const gc = document.createElement("canvas"); gc.width = gc.height = 256;
+  const gx = gc.getContext("2d")!; const rg = gx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  rg.addColorStop(0, "rgba(255,240,215,1)"); rg.addColorStop(0.15, "rgba(255,210,160,0.55)"); rg.addColorStop(0.5, "rgba(180,150,220,0.12)"); rg.addColorStop(1, "rgba(0,0,0,0)");
+  gx.fillStyle = rg; gx.fillRect(0, 0, 256, 256);
+  const bulge = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gc), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+  bulge.position.copy(CENTER); bulge.scale.setScalar(R * 0.9);
+  points.add(bulge);
+  return { points, amt: mat.uniforms.uAmt, center: CENTER, update(t: number) { mat.uniforms.uTime.value = t; bulge.material.opacity = mat.uniforms.uAmt.value * 0.9; } };
 }
