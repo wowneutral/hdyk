@@ -132,6 +132,45 @@ export class Sound {
     setTimeout(() => { o.dispose(); g.dispose(); }, 400);
   }
 
+  /**
+   * The cogito: a slow organ swell that opens up as the camera pulls back, a clock that ticks faster and faster,
+   * then a hard cut to silence and one deep hit. Returns a function that makes the cut.
+   */
+  cinematic(dur = 20) {
+    if (!this.on || !this.started) return () => {};
+    const now = Tone.now();
+    const out = new Tone.Gain(1).connect(this.verb);
+    const filt = new Tone.Filter({ type: "lowpass", frequency: 260, Q: 0.7 }).connect(out);
+    filt.frequency.setValueAtTime(260, now);
+    filt.frequency.exponentialRampToValueAtTime(3200, now + dur * 0.92);
+    const organ = new Tone.PolySynth(Tone.Synth, { oscillator: { type: "fatsawtooth", count: 3, spread: 16 }, envelope: { attack: 3.5, decay: 1, sustain: 0.85, release: 1.2 }, volume: -22 }).connect(filt);
+    const pad = new Tone.PolySynth(Tone.Synth, { oscillator: { type: "sine" }, envelope: { attack: 4, decay: 1, sustain: 0.9, release: 1.2 }, volume: -14 }).connect(out);
+    const chords = [["A1", "A2", "E3", "C4"], ["F1", "F2", "C3", "A3"], ["C2", "G2", "E3", "C4"], ["E2", "B2", "E3", "G#3"]];
+    const step = dur / chords.length;
+    chords.forEach((ch, i) => { organ.triggerAttackRelease(ch, step + 0.4, now + i * step); pad.triggerAttackRelease(ch.slice(0, 2), step + 0.4, now + i * step); });
+    out.gain.setValueAtTime(0.0001, now); out.gain.exponentialRampToValueAtTime(1, now + 4);
+    // the clock
+    let alive = true, gap = 1000;
+    const tick = () => { if (!alive) return; this.sfx(Math.random() < 0.5 ? "tick_001" : "tick_002", { volume: 0.55, vary: 0.02 }); gap = Math.max(170, gap * 0.93); setTimeout(tick, gap); };
+    setTimeout(tick, 1200);
+    this.fireGain?.gain.rampTo(0, 2); this.droneGain?.gain.rampTo(0.02, 3);
+    return () => {
+      alive = false;
+      const t = Tone.now();
+      out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.linearRampToValueAtTime(0, t + 0.08);
+      setTimeout(() => { organ.dispose(); pad.dispose(); filt.dispose(); out.dispose(); }, 6000);
+    };
+  }
+
+  /** One deep hit, felt more than heard. */
+  boom() {
+    if (!this.on || !this.started) return;
+    const k = new Tone.MembraneSynth({ pitchDecay: 0.12, octaves: 4, envelope: { attack: 0.001, decay: 2.4, sustain: 0, release: 1 }, volume: -4 }).connect(this.verb);
+    k.triggerAttackRelease("A0", 2.4);
+    this.swell(55, 9, [1, 2, 3.01]);
+    setTimeout(() => k.dispose(), 5000);
+  }
+
   private crackleLoop = () => {
     if (this.on && this.fire > 0.05 && Math.random() < 0.55 * this.fire) this.crack();
     window.setTimeout(this.crackleLoop, 40 + Math.random() * 170);
