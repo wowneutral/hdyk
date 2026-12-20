@@ -468,7 +468,7 @@ function makeBeam() {
 }
 
 function makeDust() {
-  const N = 900;
+  const N = 380;
   const base = new Float32Array(N * 3), pos = new Float32Array(N * 3), seed = new Float32Array(N);
   const dir = new THREE.Vector3(-1.2, -2.55, 3.7).normalize();
   for (let i = 0; i < N; i++) {
@@ -491,11 +491,11 @@ function makeDust() {
         // only motes inside the shaft of moonlight are lit
         vec3 axisO = vec3(2.0,1.65,-1.8); vec3 axisD = normalize(vec3(-1.2,-2.55,3.7));
         vec3 q = p - axisO; float along = dot(q, axisD); float off = length(q - axisD * along);
-        vA = smoothstep(0.75, 0.25, off) * (0.4 + 0.6 * aSeed) * smoothstep(-0.1, 0.4, along);
+        vA = smoothstep(0.5, 0.12, off) * (0.3 + 0.5 * aSeed) * smoothstep(-0.1, 0.4, along);
         vA *= 0.6 + 0.4 * sin(uTime * (0.5 + aSeed) + aSeed * 30.0);
-        gl_PointSize = (1.0 + aSeed * 2.0) * uPx * 2.4 / -mv.z * 2.0; }`,
+        gl_PointSize = min(3.0 * uPx, (0.8 + aSeed * 1.2) * uPx * 3.0 / -mv.z); }`,
     fragmentShader: `uniform float uAmount; varying float vA; void main(){ float d = length(gl_PointCoord-0.5); float a = smoothstep(0.5,0.0,d) * vA * uAmount;
-      gl_FragColor = vec4(vec3(0.75,0.82,1.0) * a * 1.6, a); }`,
+      gl_FragColor = vec4(vec3(0.75,0.82,1.0) * a * 1.2, a); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const points = new THREE.Points(g, mat);
