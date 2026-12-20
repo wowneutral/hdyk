@@ -7,6 +7,7 @@ import { Text } from "troika-three-text";
 import serifItalic from "@fontsource/im-fell-english/files/im-fell-english-latin-400-italic.woff?url";
 import { buildRoom, NOISE, type Room } from "./room";
 import { buildFx } from "./fx";
+import { buildVat } from "./vat";
 
 export type Shot = { pos: [number, number, number]; target: [number, number, number]; fov?: number };
 
@@ -23,8 +24,10 @@ export const SHOTS = {
   dream: { pos: [2.5, 1.45, 2.5], target: [0.85, 1.05, -1.2], fov: 46 },
   demon: { pos: [2.4, 1.5, 2.7], target: [-0.1, 0.95, -1.0], fov: 48 },
   void: { pos: [2.4, 1.5, 2.7], target: [0.6, 1.05, -0.3], fov: 48 },
-  vat: { pos: [8.5, 5.2, 11.5], target: [0.2, 1.6, 0.3], fov: 38 },
-  vatClose: { pos: [5.6, 3.2, 8.2], target: [0.3, 1.4, 0.2], fov: 40 },
+  vat: { pos: [43.6, 2.5, 4.4], target: [40, 1.85, -0.1], fov: 38 },
+  vatClose: { pos: [41.5, 2.1, 2.2], target: [40, 1.75, 0], fov: 36 },
+  vatHolo: { pos: [41.6, 2.7, 3.6], target: [40, 2.75, -0.15], fov: 38 },
+  vatBrain: { pos: [40.9, 1.75, 1.05], target: [40, 1.55, 0], fov: 34 },
 } satisfies Record<string, Shot>;
 
 export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: number) => void) {
@@ -42,7 +45,7 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
   const manager = new THREE.LoadingManager();
   manager.onProgress = (_u, loaded, total) => onProgress(loaded / total);
   const room = await buildRoom(scene, manager);
-  const fx = buildFx(renderer, scene, camera, room.moon);
+  const fx = buildFx(renderer, scene, camera);
   fx.split.setState = (d) => room.setDream(d);
 
   // ------------------------------------------------------------ camera rig: shots, a hand-held drift, the pointer
@@ -65,9 +68,7 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
   scene.add(cogito);
 
   // ------------------------------------------------------------ the vat
-  const vat = makeVat();
-  vat.group.visible = false;
-  scene.add(vat.group);
+  const vat = buildVat(scene);
 
   // ------------------------------------------------------------ reasons written into the air
   const chain = makeChain(scene);
@@ -95,6 +96,8 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
     room.update(t, dt);
     cloud.update(t);
     vat.update(t, dt);
+    fx.update();
+    vat.renderRoom(renderer, scene, () => room.setDream(fx.split.dreamFull));
     (cogito.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
 
     // camera: shot + slow hand-held drift + a little pointer parallax
@@ -217,66 +220,6 @@ function makeCogito() {
   m.renderOrder = 10;
   m.frustumCulled = false;
   return m;
-}
-
-// ---------------------------------------------------------------------- the vat: the room in a tank
-
-function makeVat() {
-  const group = new THREE.Group();
-  const C = new THREE.Vector3(0.2, 0, 0.7);
-  const R = 4.3, H = 4.4;
-  group.position.copy(C);
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 96, 1, true), new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uAmount: { value: 0 } },
-    vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform float uTime, uAmount; varying vec3 vN; varying vec3 vV; varying vec3 vW;
-      void main(){
-        float f = pow(1.0 - abs(dot(normalize(vN), vV)), 3.0);
-        float streak = smoothstep(0.985, 1.0, sin(vW.x * 1.3 + vW.z * 0.7) * 0.5 + 0.5) * 0.5;
-        float level = smoothstep(${(H - 0.25).toFixed(2)}, ${(H - 0.3).toFixed(2)}, vW.y + 0.02 * sin(vW.x * 3.0 + uTime));
-        vec3 c = vec3(0.25, 0.75, 0.9) * (f * 1.4 + streak) + vec3(0.02, 0.09, 0.11) * level;
-        float a = clamp(f * 0.9 + streak + 0.05 * level, 0.0, 1.0) * uAmount;
-        gl_FragColor = vec4(c * uAmount, a);
-      }`,
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-  }));
-  glass.position.y = H / 2 - 0.15;
-  group.add(glass);
-  const metal = new THREE.MeshStandardMaterial({ color: 0x1b1f22, metalness: 0.85, roughness: 0.35 });
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.25, R + 0.4, 0.5, 96), metal);
-  base.position.y = -0.42; group.add(base);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(R + 0.05, 0.08, 12, 128), metal);
-  rim.rotation.x = Math.PI / 2; rim.position.y = H - 0.15; group.add(rim);
-  // cables rising out of the tank into the dark
-  const cableMat = new THREE.MeshStandardMaterial({ color: 0x0e1113, metalness: 0.4, roughness: 0.5, emissive: 0x05202a, emissiveIntensity: 0.6 });
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + 0.3;
-    const p0 = new THREE.Vector3(Math.cos(a) * 1.2, 2.6, Math.sin(a) * 1.2);
-    const curve = new THREE.CatmullRomCurve3([p0, new THREE.Vector3(Math.cos(a) * 1.6, 4.6, Math.sin(a) * 1.6), new THREE.Vector3(Math.cos(a) * 2.6, 7.5, Math.sin(a) * 2.2), new THREE.Vector3(Math.cos(a) * 3.5, 12, Math.sin(a) * 3.0)]);
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.045 + (i % 3) * 0.02, 8), cableMat);
-    group.add(tube);
-  }
-  // bubbles
-  const N = 500;
-  const pos = new Float32Array(N * 3), sp = new Float32Array(N);
-  for (let i = 0; i < N; i++) { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * (R - 0.2); pos.set([Math.cos(a) * r, Math.random() * H, Math.sin(a) * r], i * 3); sp[i] = 0.2 + Math.random() * 0.6; }
-  const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  const bm = new THREE.PointsMaterial({ color: 0x9fe8ff, size: 0.05, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
-  const bubbles = new THREE.Points(bg, bm); group.add(bubbles);
-  const light = new THREE.PointLight(0x5fd8ff, 0, 30, 1.2); light.position.set(0, 6, 3); group.add(light);
-  const api = {
-    group, amount: { value: 0 },
-    update(t: number, dt: number) {
-      if (!group.visible) return;
-      (glass.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
-      (glass.material as THREE.ShaderMaterial).uniforms.uAmount.value = api.amount.value;
-      bm.opacity = 0.6 * api.amount.value;
-      light.intensity = 40 * api.amount.value;
-      for (let i = 0; i < N; i++) { pos[i * 3 + 1] += sp[i] * dt; pos[i * 3] += Math.sin(t * 2 + i) * 0.002; if (pos[i * 3 + 1] > H - 0.3) pos[i * 3 + 1] = 0; }
-      bg.attributes.position.needsUpdate = true;
-    },
-  };
-  return api;
 }
 
 // ---------------------------------------------------------------------- the chain of reasons, written in the air
