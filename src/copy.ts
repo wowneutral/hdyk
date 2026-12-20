@@ -340,3 +340,15 @@ export const card = {
   score: (n: number) => n === 0 ? "No contradictions found" : `${n} place${n > 1 ? "s" : ""} where your answers pull apart`,
   by: "An explorable by Armaan Seth",
 };
+
+export const cinema = {
+  lines: [
+    "Everything you were sure of could be faked.",
+    "The fire. The room. Your own hands.",
+    "Every reason you gave.",
+    "The whole sky.",
+    "Except one thing.",
+  ],
+  think: "I think,",
+  am: "therefore I am.",
+};
