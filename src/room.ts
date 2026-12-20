@@ -4,6 +4,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { FireMesh } from "@wolffo/three-fire/vanilla";
+import { Text } from "troika-three-text";
+import inkFont from "@fontsource/im-fell-english/files/im-fell-english-latin-400-italic.woff?url";
 
 const BASE = import.meta.env.BASE_URL;
 export const FX = -0.95;            // fireplace centre x
@@ -311,7 +313,29 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
   ]);
 
   // ---------------------------------------------------------------- state controls
-  const state = { fire: 1, dream: 0, moonOn: true };
+  const state = { fire: 1, dream: 0, moonOn: true, daylight: 0 };
+
+  // ---------------------------------------------------------------- things to test reality with
+  // the clock gets real hands: they tick once a second when awake, and spin when dreaming
+  const clockBox = new THREE.Box3().setFromObject(named.clock);
+  const cc = clockBox.getCenter(new THREE.Vector3());
+  const face = new THREE.Vector3(cc.x, clockBox.min.y + (clockBox.max.y - clockBox.min.y) * 0.6, clockBox.max.z + 0.004);
+  const handMat = new THREE.MeshBasicMaterial({ color: 0x120c08 });
+  const mkHand = (len: number, w: number) => { const g = new THREE.PlaneGeometry(w, len); g.translate(0, len * 0.42, 0); const m = new THREE.Mesh(g, handMat); m.position.copy(face); props.add(m); return m; };
+  const hourHand = mkHand(0.045, 0.007), minHand = mkHand(0.065, 0.005), secHand = mkHand(0.07, 0.0025);
+  secHand.material = new THREE.MeshBasicMaterial({ color: 0x7a1a10 });
+  [hourHand, minHand, secHand].forEach((h) => addDissolve(h.material as THREE.Material, dissolves.clock));
+
+  // a page of Descartes on the table, in ink; in a dream it rewrites itself each time you look
+  const PAGE = "I am in this place, seated by the fire, clothed in a winter dressing gown, holding in my hands this piece of paper.";
+  const page = new Text();
+  page.text = PAGE; page.font = inkFont; page.fontSize = 0.0105; page.color = 0x2a1d12; page.maxWidth = 0.17; page.lineHeight = 1.35;
+  page.anchorX = "center"; page.anchorY = "middle";
+  page.position.set(1.66, 0.7055, -0.48); page.rotation.set(-Math.PI / 2, 0, THREE.MathUtils.degToRad(-12));
+  page.sync(); props.add(page);
+  const scramble = (s: string) => s.split(" ").map((w) => Math.random() < 0.5 ? w.split("").sort(() => Math.random() - 0.5).join("") : w).sort(() => Math.random() - 0.3).join(" ");
+  function readPage() { page.text = state.dream ? scramble(PAGE) : PAGE; page.sync(); return page.text; }
+
   const apple = named.apple;
   const appleY = apple.position.y;
 
@@ -329,8 +353,8 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
 
   /** The dream: daylight at night, a candle burning downward, an apple resting on nothing. */
   function setDream(on: boolean) {
-    (sky.material as THREE.ShaderMaterial).uniforms.uDay.value = on ? 1 : 0;
-    moon.visible = !on && state.moonOn;
+    (sky.material as THREE.ShaderMaterial).uniforms.uDay.value = on ? 1 : state.daylight;
+    moon.visible = !on && state.moonOn && state.daylight < 0.5;
     moonLight.color.set(on ? 0xfff0d8 : 0x9fb4ff);
     moonLight.intensity = on ? 420 : 160;
     (beam.material as THREE.ShaderMaterial).uniforms.uColor.value.set(on ? 0xfff2dc : 0x8ea4ff);
@@ -340,8 +364,16 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
     state.dream = on ? 1 : 0;
   }
 
+  let spin = 0;
   function update(t: number, dt: number) {
     fire.update(t); fire2.update(t * 1.1 + 3.0);
+    page.visible = dissolves.table.value < 0.35;
+    // the clock: honest ticks when awake, nonsense when dreaming
+    if (state.dream) { spin += dt * (2 + Math.sin(t * 1.3) * 6); secHand.rotation.z = -spin * 3.1; minHand.rotation.z = -spin * 0.9 + Math.sin(t * 2.0); hourHand.rotation.z = spin * 0.4; }
+    else {
+      const now = new Date(); const s = now.getSeconds(), m = now.getMinutes() + s / 60, h = (now.getHours() % 12) + m / 60;
+      secHand.rotation.z = -(s / 60) * Math.PI * 2; minHand.rotation.z = -(m / 60) * Math.PI * 2; hourHand.rotation.z = -(h / 12) * Math.PI * 2;
+    }
     (sky.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
     (beam.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
     (flame.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
@@ -357,7 +389,7 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
   return {
     arch, props, cutaway, named, dissolves, moon, sky, fire, fire2, flame, embers, beam, dust,
     lights: { moonLight, fireLight, fireFill, candleLight, hemi },
-    setFire, setDream, update, state,
+    setFire, setDream, update, state, readPage, clockFace: face,
   };
 }
 
