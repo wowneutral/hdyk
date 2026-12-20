@@ -1,0 +1,37 @@
+{
+  "name": "how-do-you-know",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/anybody": "^5.3.1",
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource/cormorant": "^5.3.1",
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "@fontsource/eb-garamond": "^5.3.1",
+    "@fontsource/geist": "^5.3.1",
+    "@fontsource/geist-mono": "^5.3.1",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/im-fell-english": "^5.3.1",
+    "@fontsource/im-fell-english-sc": "^5.3.1",
+    "@fontsource/tilt-warp": "^5.3.1",
+    "@types/howler": "^2.2.13",
+    "@wolffo/three-fire": "^1.4.0",
+    "gsap": "^3.15.1",
+    "howler": "^2.2.4",
+    "postprocessing": "^6.39.6",
+    "three": "^0.187.0",
+    "tone": "^15.1.22",
+    "troika-three-text": "^0.54.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}
