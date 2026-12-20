@@ -4,7 +4,7 @@ An interactive walk through philosophical skepticism, made for the Hack Club Exp
 
 You pick one thing you're sure of. The page keeps asking how you know it until you hit Agrippa's trilemma. Then three thought experiments try to take it away: Descartes's dream, Descartes's demon, and the brain in a vat. At the end you see which answer to skepticism you gave, and where your own answers pull against each other.
 
-It takes about ten minutes.
+It takes about ten to twelve minutes. Along the way you run reality checks on a dream, let a demon change your arithmetic, send signals to a brain in a jar, raise your hands with G. E. Moore, try to tell a real apple from a wax one, and slide the stakes on DeRose's bank case.
 
 ## Run it
 
@@ -32,7 +32,7 @@ On a Mac you can also double click `Run How Do You Know.command`.
   - Vat: the camera pulls out and the room is a diorama in a glass tank.
   - Result: a card you can save, made from a snapshot of the room.
 - **Post-processing** uses `postprocessing` (god rays, bloom, film grain, AgX tone mapping) plus three custom effects.
-- **Sound** is made in code with the Web Audio API: fire roar and crackle, room tone, small cues. No recordings.
+- **Sound**: recorded interface sounds by Kenney (CC0), played with Howler.js; whooshes, swells, the fire, the vat hum and bubbles are designed in code with Tone.js (filtered noise and sine tones through a reverb). In the dream everything is filtered as if heard through water; in the vat it is bit-crushed.
 - **Motion** is GSAP. Everything respects `prefers-reduced-motion`.
 
 No AI generated images or audio are used anywhere. Code was written with AI assistance.
@@ -46,7 +46,9 @@ ArmChair_01, ClassicNightstand_01, GothicCabinet_01, book_encyclopedia_set_01, m
 
 Fonts: Tilt Warp and Atkinson Hyperlegible (both SIL Open Font License), via Fontsource.
 
-Libraries: three.js (MIT), postprocessing (Zlib), @wolffo/three-fire (MIT), troika-three-text (MIT), GSAP (Standard License), Vite (MIT).
+Sounds: Interface Sounds by Kenney (www.kenney.nl), CC0, via the github.com/Calinou/kenney-interface-sounds mirror.
+
+Libraries: three.js (MIT), postprocessing (Zlib), @wolffo/three-fire (MIT), troika-three-text (MIT), Howler.js (MIT), Tone.js (MIT), GSAP (Standard License), Vite (MIT).
 
 Quotations from Descartes are from John Veitch's 1901 translation of the Meditations, which is in the public domain.
 
