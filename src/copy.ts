@@ -161,7 +161,7 @@ export const stanceProblem: Record<Stance, string> = {
 
 export const intro = {
   kicker: "An explorable about skepticism",
-  title: ["How do you", "know?"],
+  title: ["How do", "you know?"],
   by: "By Armaan Seth",
   body: [
     "Skepticism is the worry that you know much less than you think. Nobody has settled it in two thousand years.",
