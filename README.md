@@ -12,7 +12,7 @@ You need Node 20 or newer.
 
 ```
 npm install
-npm run dev
+npm run dev -- --open
 ```
 
 On a Mac you can also double click `Run How Do You Know.command`.
@@ -21,9 +21,17 @@ On a Mac you can also double click `Run How Do You Know.command`.
 
 ## How it's made
 
-- **The room** is Descartes's study from Meditation I, built in Blender 4.2 from a Python script (`blender/study.py`) and rendered with Cycles. The same scene is rendered four times: the real room, a dream version with three impossible details, the room with the fire out, and the empty room. A depth pass is saved alongside.
-- **The picture** in the browser is one three.js full screen quad with a fragment shader (`src/scene.ts`). It mixes the four renders and the depth map to do the parallax, the firelight flicker, the dream warp, the burn between rooms as you doubt them, the line drawing, the single light of the cogito, and the vat.
-- **The story** is plain TypeScript (`src/main.ts`). All text lives in `src/copy.ts`.
+- **The room** is Descartes's study from Meditation I, rendered live in three.js. The layout was first blocked out in Blender (`blender/study.py`); the furniture is CC0 glTF models from Poly Haven, and the walls, floor and fireplace are built in code (`src/room.ts`).
+- **The fire** is a ray-marched volume (`@wolffo/three-fire`, MIT) fed a colour ramp drawn in code, with sparks, glowing coals and a flickering light that casts real shadows. Moonlight comes through the window as a shaft with dust drifting in it.
+- **Each chapter has its own effect** (`src/fx.ts`, `src/stage.ts`):
+  - Sure: click the thing you're sure of in the room itself.
+  - Reasons: your answers are written into the air as a chain; the ending you reach is acted out (an endless stream, a ring, or a pile).
+  - Dream: the live room is rendered twice per frame, real and dream, split by a line you drag.
+  - Demon: the fire goes out, objects burn away with an ember edge, the room turns into a boiling ink drawing, then into 42,000 points that spiral into one light.
+  - Vat: the camera pulls out and the room is a diorama in a glass tank.
+  - Result: a card you can save, made from a snapshot of the room.
+- **Post-processing** uses `postprocessing` (god rays, bloom, film grain, AgX tone mapping) plus three custom effects.
+- **Sound** is made in code with the Web Audio API: fire roar and crackle, room tone, small cues. No recordings.
 - **Motion** is GSAP. Everything respects `prefers-reduced-motion`.
 
 No AI generated images or audio are used anywhere. Code was written with AI assistance.
@@ -33,9 +41,9 @@ No AI generated images or audio are used anywhere. Code was written with AI assi
 3D models and textures, all CC0, from [Poly Haven](https://polyhaven.com):
 ArmChair_01, ClassicNightstand_01, GothicCabinet_01, book_encyclopedia_set_01, mantel_clock_01, marble_bust_01, brass_candleholders, brass_goblets, food_apple_01, fancy_picture_frame_01 (with its scanned landscape painting), antique_ceramic_vase_01, plastered_wall_04, old_wood_floor, large_sandstone_blocks_01, dark_wooden_planks, quatrefoil_jacquard_fabric.
 
-Fonts: IBM Plex Sans (SIL Open Font License) and EB Garamond (SIL Open Font License), via Fontsource.
+Fonts: Cormorant Garamond, Geist and Geist Mono (all SIL Open Font License), via Fontsource.
 
-Libraries: three.js (MIT), GSAP (Standard License), Vite (MIT).
+Libraries: three.js (MIT), postprocessing (Zlib), @wolffo/three-fire (MIT), troika-three-text (MIT), GSAP (Standard License), Vite (MIT).
 
 Quotations from Descartes are from John Veitch's 1901 translation of the Meditations, which is in the public domain.
 
