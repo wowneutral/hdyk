@@ -21,6 +21,7 @@ On a Mac you can also double click `Run How Do You Know.command`.
 
 ## How it's made
 
+- **The sky** is NASA's Deep Star Map 2020 (NASA Goddard Scientific Visualization Studio, from Gaia, Hipparcos and Tycho star data), a real map of the whole night sky. Your answers fly up into it and become a constellation (`src/space.ts`).
 - **The room** is Descartes's study from Meditation I, rendered live in three.js. The layout was first blocked out in Blender (`blender/study.py`); the furniture is CC0 glTF models from Poly Haven, and the walls, floor and fireplace are built in code (`src/room.ts`).
 - **The fire** is a ray-marched volume (`@wolffo/three-fire`, MIT) fed a colour ramp drawn in code, with sparks, glowing coals and a flickering light that casts real shadows. Moonlight comes through the window as a shaft with dust drifting in it.
 - **Each chapter has its own effect** (`src/fx.ts`, `src/stage.ts`):
@@ -38,10 +39,12 @@ No AI generated images or audio are used anywhere. Code was written with AI assi
 
 ## Credits
 
+Sky: Deep Star Maps 2020, NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC. https://svs.gsfc.nasa.gov/4851
+
 3D models and textures, all CC0, from [Poly Haven](https://polyhaven.com):
 ArmChair_01, ClassicNightstand_01, GothicCabinet_01, book_encyclopedia_set_01, mantel_clock_01, marble_bust_01, brass_candleholders, brass_goblets, food_apple_01, fancy_picture_frame_01 (with its scanned landscape painting), antique_ceramic_vase_01, plastered_wall_04, old_wood_floor, large_sandstone_blocks_01, dark_wooden_planks, quatrefoil_jacquard_fabric.
 
-Fonts: Cormorant Garamond, Geist and Geist Mono (all SIL Open Font License), via Fontsource.
+Fonts: Tilt Warp and Atkinson Hyperlegible (both SIL Open Font License), via Fontsource.
 
 Libraries: three.js (MIT), postprocessing (Zlib), @wolffo/three-fire (MIT), troika-three-text (MIT), GSAP (Standard License), Vite (MIT).
 
