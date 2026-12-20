@@ -1,368 +1,563 @@
-import "@fontsource/ibm-plex-sans/400.css";
-import "@fontsource/ibm-plex-sans/500.css";
-import "@fontsource/ibm-plex-sans/600.css";
-import "@fontsource/eb-garamond/400-italic.css";
+import "@fontsource/cormorant-garamond/300.css";
+import "@fontsource/cormorant-garamond/400.css";
+import "@fontsource/cormorant-garamond/300-italic.css";
+import "@fontsource/cormorant-garamond/400-italic.css";
+import "@fontsource/geist/300.css";
+import "@fontsource/geist/400.css";
+import "@fontsource/geist/500.css";
+import "@fontsource/geist-mono/400.css";
 import "./style.css";
+import * as THREE from "three";
 import gsap from "gsap";
-import { Picture, type U } from "./scene";
-import realUrl from "./assets/real.jpg";
 import * as C from "./copy";
+import { buildStage, SHOTS, type Shot } from "./stage";
+import { Sound } from "./audio";
 
-// ---------- the picture (falls back to a still image if WebGL is missing) ----------
+// ====================================================================== setup
 
-type Pic = { to(v: Partial<U>, d?: number, e?: string): unknown; set(v: Partial<U>): void; onSplit: (x: number) => void };
-const canvas = document.querySelector<HTMLCanvasElement>("#pic")!;
-let pic: Pic;
-try {
-  const p = new Picture(canvas);
-  pic = p;
-  p.load().then(() => document.body.classList.add("ready"));
-} catch {
-  const img = new Image();
-  img.src = realUrl;
-  img.alt = "";
-  img.className = "still";
-  canvas.replaceWith(img);
-  document.body.classList.add("ready");
-  pic = { to: () => undefined, set: () => undefined, onSplit: () => undefined };
-}
-const ROOM: Partial<U> = { uDream: 0, uDark: 0, uEmpty: 0, uLines: 0, uVoid: 0, uCogito: 0, uWarp: 0, uSplit: -1, uZoom: 1, uVig: 0, uVat: 0, uParallax: 1 };
-
-// ---------- state ----------
-
-type State = {
-  belief?: C.Belief;
-  chain: string[];
-  ending?: C.Ending;
-  dreamSwap: boolean;      // true: the dream is on the left
-  dreamRight?: boolean;
-  sureAwake?: boolean;
-  stance?: C.Stance;
-};
-let S: State = { chain: [], dreamSwap: false };
-
-// ---------- panel helpers ----------
-
-const panel = document.querySelector<HTMLElement>("#panel")!;
-const body = document.querySelector<HTMLElement>("#body")!;
-const rail = document.querySelector<HTMLElement>("#rail")!;
-const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-
+const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const canvas = $<HTMLCanvasElement>("#gl");
+const story = $("#story");
+const rail = $("#rail");
+const hot = $("#hot");
+const veil = $("#veil");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+const sound = new Sound();
+gsap.ticker.lagSmoothing(0);   // keep story timing honest even if a frame stalls
+const D = (s: number) => (reduce.matches ? 0.001 : s);
+const wait = (s: number) => new Promise((r) => setTimeout(r, reduce.matches ? 0 : s * 1000));
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const p = (s: string, cls = "") => `<p${cls ? ` class="${cls}"` : ""}>${esc(s)}</p>`;
-const quote = (q: string, cite: string) => `<blockquote><p>${esc(q)}</p><cite>${esc(cite)}</cite></blockquote>`;
-const btn = (label: string, act: string, cls = "choice") => `<button class="${cls}" data-act="${esc(act)}">${esc(label)}</button>`;
+
+type Stage = Awaited<ReturnType<typeof buildStage>>;
+let S!: Stage;
+
+type State = { belief?: C.Belief; chain: string[]; ending?: C.Ending; dreamLeft: boolean; dreamRight?: boolean; sureAwake?: boolean; stance?: C.Stance };
+let st: State = { chain: [], dreamLeft: false };
+
+// ====================================================================== the text layer
 
 const CHAPTERS = ["Sure", "Reasons", "Dream", "Demon", "Vat"];
-function setChapter(n: number) {
-  rail.innerHTML = CHAPTERS.map((c, i) => `<li${i === n ? ' aria-current="step"' : ""}${i < n ? ' class="done"' : ""}>${c}</li>`).join("");
+const ROMAN = ["I", "II", "III", "IV", "V"];
+function chapter(n: number, theme: "ember" | "dream" | "ink" | "vat" = "ember") {
+  rail.innerHTML = CHAPTERS.map((c, i) => `<li class="${i < n ? "done" : ""}"${i === n ? ' aria-current="step"' : ""}><span>${ROMAN[i]}</span>${c}</li>`).join("");
   rail.hidden = n < 0;
+  document.body.dataset.theme = theme;
 }
 
 type Handlers = Record<string, (el: HTMLElement) => void>;
 let handlers: Handlers = {};
-body.addEventListener("click", (e) => {
+story.addEventListener("click", (e) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
   if (!el || (el as HTMLButtonElement).disabled) return;
   const act = el.dataset.act!;
   const key = Object.keys(handlers).find((k) => act === k || act.startsWith(k + ":"));
-  if (key) handlers[key](el);
+  if (key) { sound.tick(520 + Math.random() * 260); handlers[key](el); }
+});
+// number keys pick choices
+window.addEventListener("keydown", (e) => {
+  if (!/^[1-4]$/.test(e.key) || e.metaKey || e.ctrlKey) return;
+  const b = story.querySelectorAll<HTMLButtonElement>(".choices button:not(:disabled)")[+e.key - 1];
+  b?.click();
 });
 
-/** Swap the panel's content: fade out, replace, fade in, move focus to the new heading. */
-function show(html: string, h: Handlers, after?: () => void) {
+/** Replace the text: old lines slide away, new lines rise in one after another. */
+function show(html: string, h: Handlers = {}, cls = "") {
   handlers = {};
-  const d = reduce.matches ? 0 : 0.22;
-  gsap.to(body, {
-    opacity: 0, y: reduce.matches ? 0 : -6, duration: d, ease: "power1.in",
-    onComplete: () => {
-      body.innerHTML = html;
+  return new Promise<void>((res) => {
+    const old = story.querySelectorAll(".in > *");
+    const swap = () => {
+      story.className = `story ${cls}`;
+      story.innerHTML = `<div class="in">${html}</div>`;
       handlers = h;
-      panel.scrollTop = 0;
-      gsap.fromTo(body, { opacity: 0, y: reduce.matches ? 0 : 8 }, { opacity: 1, y: 0, duration: d * 1.6, ease: "power2.out" });
-      const f = body.querySelector<HTMLElement>("h1, h2");
+      story.scrollTop = 0;
+      const kids = story.querySelectorAll(".in > *");
+      gsap.fromTo(kids, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: D(0.9), stagger: D(0.07), ease: "power3.out" });
+      const f = story.querySelector<HTMLElement>("h1, h2");
       if (f) { f.tabIndex = -1; f.focus({ preventScroll: true }); }
-      after?.();
-    },
+      res();
+    };
+    if (!old.length) return swap();
+    gsap.to(old, { opacity: 0, y: -10, duration: D(0.3), stagger: 0.02, ease: "power2.in", onComplete: swap });
+  });
+}
+function append(html: string, h: Handlers = {}) {
+  const box = story.querySelector(".in")!;
+  const tmp = document.createElement("div"); tmp.innerHTML = html;
+  const kids = Array.from(tmp.children) as HTMLElement[];
+  kids.forEach((k) => box.appendChild(k));
+  Object.assign(handlers, h);
+  gsap.fromTo(kids, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: D(0.8), stagger: D(0.07), ease: "power3.out" });
+  requestAnimationFrame(() => story.scrollTo({ top: story.scrollHeight, behavior: reduce.matches ? "auto" : "smooth" }));
+  const f = kids.find((k) => /H2|H3|P/.test(k.tagName)); if (f) { f.tabIndex = -1; f.focus({ preventScroll: true }); }
+}
+const disable = (sel: string) => story.querySelectorAll<HTMLButtonElement>(sel).forEach((b) => (b.disabled = true));
+
+const label = (s: string) => `<p class="label">${esc(s)}</p>`;
+const para = (s: string, cls = "") => `<p class="body ${cls}">${esc(s)}</p>`;
+const quote = (q: string, cite: string) => `<blockquote><p>${esc(q)}</p><cite>${esc(cite)}</cite></blockquote>`;
+const choices = (items: { text: string; act: string }[]) =>
+  `<div class="choices">${items.map((c, i) => `<button data-act="${esc(c.act)}"><span class="n">0${i + 1}</span><span class="t">${esc(c.text)}</span></button>`).join("")}</div>`;
+const cta = (text: string, act: string) => `<div class="row"><button class="cta" data-act="${act}"><span>${esc(text)}</span><i aria-hidden="true"></i></button></div>`;
+
+// ====================================================================== camera helpers
+
+const shot = (s: Shot, d = 2.6, e = "power3.inOut") => S.shot(s, d, e);
+function tweenFire(to: number, dur = 2.5) {
+  const o = { v: S.room.state.fire };
+  sound.setFire(to);
+  return gsap.to(o, { v: to, duration: D(dur), ease: "power2.inOut", onUpdate: () => S.room.setFire(o.v) });
+}
+
+// ====================================================================== intro
+
+async function intro() {
+  st = { chain: [], dreamLeft: Math.random() < 0.5 };
+  chapter(-1);
+  S.rig.pos.set(...SHOTS.window.pos); S.rig.target.set(...SHOTS.window.target); S.rig.fov = SHOTS.window.fov!;
+  shot(SHOTS.home, 9, "power2.inOut");
+  await show(
+    `<p class="label">${esc(C.intro.kicker)}</p>
+     <h1 class="title"><span>${esc(C.intro.title[0])}</span><em>${esc(C.intro.title[1])}</em></h1>
+     ${C.intro.body.map((b) => para(b)).join("")}
+     <p class="meta">${esc(C.intro.time)}</p>
+     ${cta(C.intro.start, "start")}
+     <p class="byline">${esc(C.intro.by)}</p>`,
+    { start: () => { sound.start(); syncSoundBtn(); pickBelief(); } },
+    "intro",
+  );
+}
+
+// ====================================================================== I. pick: click something in the room
+
+const SPOTS: Record<C.Belief, { at: [number, number, number]; shot: Shot }> = {
+  hands: { at: [1.66, 0.74, -0.48], shot: SHOTS.paper },
+  awake: { at: [1.05, 1.0, 0.15], shot: SHOTS.chair },
+  sun: { at: [1.95, 2.05, -1.86], shot: SHOTS.moon },
+  math: { at: [-1.5, 1.48, -1.58], shot: SHOTS.clock },
+};
+let hotOn = false;
+function hotspots(on: boolean) {
+  hotOn = on;
+  hot.innerHTML = on ? (Object.keys(SPOTS) as C.Belief[]).map((b) => `<button class="spot" data-b="${b}" style="opacity:0"><i></i><span>${esc(C.beliefs[b])}</span></button>`).join("") : "";
+  hot.querySelectorAll<HTMLButtonElement>(".spot").forEach((el) => el.addEventListener("click", () => { sound.tick(700); choose(el.dataset.b as C.Belief); }));
+  if (on) gsap.to(hot.querySelectorAll(".spot"), { opacity: 1, duration: D(0.8), stagger: 0.12, delay: 0.8 });
+}
+function placeHotspots() {
+  if (!hotOn) return;
+  hot.querySelectorAll<HTMLElement>(".spot").forEach((el) => {
+    const p = S.project(new THREE.Vector3(...SPOTS[el.dataset.b as C.Belief].at));
+    el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0)`;
+    el.style.visibility = p.visible ? "visible" : "hidden";
   });
 }
 
-/** Add to the current panel instead of replacing it. */
-function append(html: string, h: Handlers = {}) {
-  const wrap = document.createElement("div");
-  wrap.className = "added";
-  wrap.innerHTML = html;
-  body.appendChild(wrap);
-  Object.assign(handlers, h);
-  if (!reduce.matches) gsap.from(wrap, { opacity: 0, y: 8, duration: 0.4, ease: "power2.out" });
-  requestAnimationFrame(() => wrap.scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "nearest" }));
-  const f = wrap.querySelector<HTMLElement>("h2, h3, p");
-  if (f) { f.tabIndex = -1; f.focus({ preventScroll: true }); }
-  return wrap;
-}
-
-const disable = (sel: string) => body.querySelectorAll<HTMLButtonElement>(sel).forEach((b) => (b.disabled = true));
-const wait = (s: number) => new Promise((r) => setTimeout(r, reduce.matches ? 0 : s * 1000));
-
-// ---------- intro ----------
-
-function intro() {
-  S = { chain: [], dreamSwap: Math.random() < 0.5 };
-  setChapter(-1);
-  pic.to(ROOM, 1.2);
-  show(
-    `<p class="kicker">${esc(C.intro.kicker)}</p><h1 class="title">${esc(C.intro.title)}</h1>${C.intro.body.map((t) => p(t)).join("")}${p(C.intro.time, "muted")}
-     <div class="row">${btn(C.intro.start, "start", "primary")}</div><p class="byline">${esc(C.intro.by)}</p>`,
-    { start: pickBelief },
+async function pickBelief() {
+  chapter(0);
+  shot(SHOTS.pick, 2.6);
+  hotspots(true);
+  await show(
+    `${label("I \u00b7 " + C.pick.note)}<h2>${esc(C.pick.head)}</h2>
+     ${choices((Object.keys(C.beliefs) as C.Belief[]).map((b) => ({ text: C.beliefs[b], act: "b:" + b })))}`,
+    { b: (el) => choose(el.dataset.act!.split(":")[1] as C.Belief) },
   );
 }
 
-// ---------- chapter 1: pick something ----------
-
-function pickBelief() {
-  setChapter(0);
-  show(
-    `<h2>${esc(C.pick.head)}</h2><div class="choices">${(Object.keys(C.beliefs) as C.Belief[]).map((b) => btn(C.beliefs[b], "b:" + b)).join("")}</div>${p(C.pick.note, "muted")}`,
-    { b: (el) => { S.belief = el.dataset.act!.split(":")[1] as C.Belief; S.chain = [C.beliefs[S.belief]]; ask(0); } },
-  );
+async function choose(b: C.Belief) {
+  if (st.belief) return;
+  st.belief = b; st.chain = [C.beliefs[b]];
+  hotspots(false);
+  disable("button");
+  await shot(SPOTS[b].shot, 2.2).then();
+  await wait(0.6);
+  shot(SHOTS.chain, 2.4);
+  S.chain.reset();
+  faceChain();
+  S.chain.add(C.beliefs[b], true);
+  ask(0);
 }
 
-// ---------- chapter 2: how do you know? ----------
+function faceChain() {
+  const c = new THREE.PerspectiveCamera();
+  c.position.set(...SHOTS.chain.pos); c.lookAt(new THREE.Vector3(...SHOTS.chain.target));
+  S.chain.face(c, innerWidth / innerHeight < 0.8);
+}
 
-const chainHtml = () => `<ol class="chain">${S.chain.map((c, i) => `<li${i === 0 ? ' class="root"' : ""}>${esc(c)}</li>`).join("")}</ol>`;
+// ====================================================================== II. how do you know?
 
-function ask(step: number) {
-  setChapter(1);
-  const first = C.firstSteps[S.belief!];
+async function ask(step: number) {
+  chapter(1);
+  const first = C.firstSteps[st.belief!];
   const isFirst = step < first.length;
   const q = isFirst ? first[step].q : C.laterSteps[step - first.length].q;
   const answers = isFirst ? first[step].a.map((t) => ({ text: t, go: "next" as const })) : C.laterSteps[step - first.length].a;
-  // the room closes in a little with every question
-  pic.to({ uZoom: 1 + (step + 1) * 0.07, uVig: Math.min(1, (step + 1) * 0.18) }, 1.4);
-  show(
-    `${step === 0 ? p(C.chain.intro, "muted") : ""}${chainHtml()}<h2 class="q">${esc(q)}</h2>
-     <div class="choices">${answers.map((a, i) => btn(a.text, "a:" + i)).join("")}</div>
-     ${answers.length > 1 ? `<div class="row">${btn(C.obvious, "obvious", "quiet")}</div>` : ""}`,
+  // each question pulls the camera a little closer to the fire
+  const f = Math.min(1, step / 5);
+  shot({ pos: [0.9 - f * 0.3, 1.15 - f * 0.05, 1.7 - f * 0.45], target: [-0.55, 0.85, -1.2], fov: 44 - f * 3 }, 2.2);
+  await show(
+    `${label(`II \u00b7 Question ${step + 1}`)}${step === 0 ? para(C.chain.intro, "dim") : ""}<h2>${esc(q)}</h2>
+     ${choices(answers.map((a, i) => ({ text: a.text, act: "a:" + i })))}
+     ${answers.length > 1 ? `<button class="quiet" data-act="obvious">${esc(C.obvious)}</button>` : ""}`,
     {
       a: (el) => {
         const a = answers[+el.dataset.act!.split(":")[1]];
-        S.chain.push(a.text);
-        if (a.go === "next") ask(step + 1);
-        else if (a.go === "regress") regress();
-        else end(a.go);
+        st.chain.push(a.text); S.chain.add(a.text);
+        if (a.go === "next") ask(step + 1); else end(a.go);
       },
-      obvious: () => { S.chain.push(C.obvious); end("stop"); },
+      obvious: () => { st.chain.push(C.obvious); S.chain.add(C.obvious); end("stop"); },
     },
   );
 }
 
-async function regress() {
+async function end(e: C.Ending) {
+  st.ending = e;
   disable("button");
-  const list = body.querySelector("ol.chain")!;
-  for (const [i, line] of C.chain.regress.entries()) {
-    const li = document.createElement("li");
-    li.textContent = line;
-    li.style.opacity = String(1 - i * 0.2);
-    list.appendChild(li);
-    pic.to({ uZoom: 1.4 + i * 0.08, uVig: 1 }, 0.5);
-    await wait(0.45);
+  await wait(1.2);
+  if (e === "regress") {
+    // the question keeps coming, out of the fire and past you
+    const ghosts = S.chain.regress(S.camera);
+    ghosts.forEach((g, i) => gsap.to(g.position, { z: g.position.z + 18, duration: D(4.5), delay: i * 0.06, ease: "power2.in" }));
+    sound.swell(98, 5);
+    await wait(4.2);
+  } else if (e === "circle") {
+    S.chain.circle(); sound.swell(131, 4); await wait(3.2);
+  } else {
+    S.chain.stop(); sound.tick(196); await wait(2.4);
   }
-  end("regress");
+  gsap.to(S.chain.group.scale, { x: 0.001, y: 0.001, z: 0.001, duration: D(1.2), ease: "power3.in", onComplete: () => { S.chain.reset(); } });
+  shot(SHOTS.home, 3.4);
+  trilemmaPage();
 }
 
-function end(e: C.Ending) {
-  S.ending = e;
-  pic.to({ uZoom: 1, uVig: 0 }, 2.2, "power3.inOut");
-  const E = C.endings[e];
-  const rows = (["stop", "circle", "regress"] as C.Ending[])
-    .map((k) => `<li${k === e ? ' class="mine"' : ""}><span class="ending-name">${esc(C.endings[k].name)}</span><span class="camp">${esc(C.endings[k].camp)}${k === e ? " \u00b7 you" : ""}</span></li>`)
-    .join("");
-  show(
-    `<h2>${esc(C.trilemma.head)}</h2>${chainHtml()}${p(E.you)}
-     <ul class="three" aria-label="The three ways a chain of reasons can end">${rows}</ul>
-     ${p(C.trilemma.body)}<h3>The catch</h3>${p(E.problem)}
-     <div class="row">${btn("Next: the dream", "next", "primary")}</div>`,
-    { next: dreamIntro },
+function trilemmaSvg(e: C.Ending) {
+  const on = (k: C.Ending) => (k === e ? "mine" : "");
+  return `<svg class="tri" viewBox="0 0 520 230" role="img" aria-label="Three ways a chain of reasons can end. Yours: ${esc(C.endings[e].name)}.">
+    <circle cx="24" cy="115" r="6" class="dot"/>
+    <path class="p ${on("stop")}" d="M30 115 C 120 115, 150 40, 250 40 L 330 40"/>
+    <rect class="p ${on("stop")}" x="330" y="26" width="28" height="28"/>
+    <path class="p ${on("circle")}" d="M30 115 L 260 115 A 34 34 0 1 1 260 114.9"/>
+    <path class="p dash ${on("regress")}" d="M30 115 C 120 115, 150 190, 250 190 L 500 190"/>
+    <text x="372" y="45" class="${on("stop")}">${esc(C.endings.stop.name)}</text>
+    <text x="340" y="120" class="${on("circle")}">${esc(C.endings.circle.name)}</text>
+    <text x="268" y="214" class="${on("regress")}">${esc(C.endings.regress.name)}</text>
+  </svg>`;
+}
+
+async function trilemmaPage() {
+  const E = C.endings[st.ending!];
+  await show(
+    `${label("II \u00b7 " + E.camp)}<h2>${esc(C.trilemma.head)}</h2>${trilemmaSvg(st.ending!)}
+     ${para(E.you)}${para(C.trilemma.body, "dim")}
+     <h3>The catch</h3>${para(E.problem)}
+     ${cta("Next: the dream", "next")}`,
+    { next: dreamIntro }, "wide",
   );
+  // draw the three paths, yours last and brightest
+  story.querySelectorAll<SVGPathElement>("svg.tri .p").forEach((p, i) => {
+    const len = (p as SVGGeometryElement).getTotalLength?.() ?? 400;
+    gsap.fromTo(p, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: D(1.6), delay: 0.4 + i * 0.15, ease: "power2.inOut",
+      onComplete: () => { if (p.classList.contains("dash")) p.style.strokeDasharray = "4 7"; } });
+  });
 }
 
-// ---------- chapter 3: the dream ----------
+// ====================================================================== III. the dream: two live rooms side by side
 
-function dreamIntro() {
-  setChapter(2);
-  pic.to({ uDream: 0 }, 0.6);
-  show(
-    `<h2>${esc(C.dream.head)}</h2>${quote(C.dream.quote, C.dream.cite)}${p(C.dreamExtra.setup)}
-     <div class="row">${btn(C.dreamExtra.show, "go", "primary")}</div>`,
+const divider = $("#divider");
+let dragging = false;
+function setSplit(x: number) {
+  S.fx.split.split = x;
+  divider.style.transform = `translateX(${x * innerWidth}px)`;
+}
+canvas.addEventListener("pointerdown", (e) => { if (S.fx.split.split >= 0 && document.body.classList.contains("splitting")) { dragging = true; setSplit(e.clientX / innerWidth); } });
+divider.addEventListener("pointerdown", (e) => { dragging = true; divider.setPointerCapture(e.pointerId); });
+window.addEventListener("pointermove", (e) => { if (dragging) setSplit(Math.min(0.97, Math.max(0.03, e.clientX / innerWidth))); });
+window.addEventListener("pointerup", () => (dragging = false));
+divider.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setSplit(Math.min(0.97, Math.max(0.03, S.fx.split.split + (e.key === "ArrowLeft" ? -0.03 : 0.03)))); }
+});
+
+async function dreamIntro() {
+  chapter(2, "dream");
+  shot(SHOTS.dream, 3);
+  await show(
+    `${label("III \u00b7 Meditation I")}<h2>${esc(C.dream.head)}</h2>${quote(C.dream.quote, C.dream.cite)}${para(C.dreamExtra.setup)}${cta(C.dreamExtra.show, "go")}`,
     { go: dreamTest },
   );
 }
 
-function dreamTest() {
-  pic.set({ uSwap: S.dreamSwap ? 1 : 0 });
-  pic.to({ uSplit: 0.68 }, 0.001);
-  canvas.classList.add("drag");
-  show(
-    `<h2>${esc(C.dream.ask)}</h2>${p(C.dreamExtra.drag, "muted")}
-     <div class="choices two">${btn(C.dream.left, "g:left")}${btn(C.dream.right, "g:right")}</div>`,
+async function dreamTest() {
+  S.fx.split.dreamLeft = st.dreamLeft;
+  document.body.classList.add("splitting");
+  setSplit(0.6);
+  gsap.fromTo(divider, { opacity: 0 }, { opacity: 1, duration: D(0.6) });
+  const o = { x: 0.62 };
+  const o2 = o; o2.x = 0.6;
+  gsap.to(o, { x: 0.78, duration: D(1.1), yoyo: true, repeat: 1, ease: "sine.inOut", delay: 0.6, onUpdate: () => setSplit(o.x) });
+  await show(
+    `${label("III \u00b7 Drag the line")}<h2>${esc(C.dream.ask)}</h2>${para(C.dreamExtra.drag, "dim")}
+     ${choices([{ text: C.dream.left, act: "g:left" }, { text: C.dream.right, act: "g:right" }])}`,
     {
       g: async (el) => {
         const saidLeft = el.dataset.act === "g:left";
-        S.dreamRight = saidLeft === S.dreamSwap;
+        st.dreamRight = saidLeft === st.dreamLeft;
         disable("button");
-        canvas.classList.remove("drag");
-        // reveal: the dream half spreads over the whole picture and starts to swim
-        pic.to({ uSplit: S.dreamSwap ? 1.0 : 0.0 }, 1.2, "power2.inOut");
-        pic.to({ uWarp: 1 }, 1.6);
-        await wait(1.3);
-        pic.set({ uSplit: -1, uDream: 1 });
+        document.body.classList.remove("splitting");
+        // the dream side spreads over the whole picture, and starts to swim
+        const p = { x: S.fx.split.split };
+        gsap.to(p, { x: st.dreamLeft ? 1 : 0, duration: D(1.4), ease: "power3.inOut", onUpdate: () => setSplit(p.x), onComplete: () => {
+          S.fx.split.split = -1; S.fx.split.dreamFull = true; gsap.to(divider, { opacity: 0, duration: 0.3 });
+        } });
+        gsap.to(S.fx.amounts.dream, { value: 1, duration: D(2.5), ease: "sine.inOut" });
+        sound.swell(147, 4);
+        await wait(1.5);
         dreamReveal();
       },
     },
   );
 }
 
-function dreamReveal() {
-  show(
-    `<h2>${esc(S.dreamRight ? C.dreamExtra.right : C.dreamExtra.wrong)}</h2>${p(C.dream.tells)}${p(C.dream.point)}
-     ${quote(C.dream.quote2, C.dream.cite2)}<h3>${esc(C.dream.ask2)}</h3>
-     <div class="choices two">${btn(C.dream.yes, "s:yes")}${btn(C.dream.no, "s:no")}</div>`,
+async function dreamReveal() {
+  await show(
+    `${label("III \u00b7 " + (st.dreamRight ? "Caught it" : "Fooled"))}<h2>${esc(st.dreamRight ? C.dreamExtra.right : C.dreamExtra.wrong)}</h2>
+     ${para(C.dream.tells)}${para(C.dream.point)}${quote(C.dream.quote2, C.dream.cite2)}
+     <h3>${esc(C.dream.ask2)}</h3>${choices([{ text: C.dream.yes, act: "s:yes" }, { text: C.dream.no, act: "s:no" }])}`,
     {
       s: (el) => {
-        S.sureAwake = el.dataset.act === "s:yes";
-        disable("button");
-        pic.to({ uDream: 0, uWarp: 0 }, 2.4, "power2.inOut");
-        append(`${p(S.sureAwake ? C.dreamExtra.sureYes : C.dreamExtra.sureNo)}<div class="row">${btn("Next: the demon", "next", "primary")}</div>`, { next: demonIntro });
+        st.sureAwake = el.dataset.act === "s:yes";
+        disable(".choices button");
+        // wake up
+        gsap.to(S.fx.amounts.dream, { value: 0, duration: D(2.4), ease: "power2.inOut", onComplete: () => { S.fx.split.dreamFull = false; } });
+        gsap.delayedCall(D(1.2), () => { S.fx.split.dreamFull = false; });
+        append(`${para(st.sureAwake ? C.dreamExtra.sureYes : C.dreamExtra.sureNo)}${cta("Next: the demon", "next")}`, { next: demonIntro });
       },
     },
   );
 }
 
-// ---------- chapter 4: the demon ----------
+// ====================================================================== IV. the demon: doubt the room away
 
-const DOUBT: Partial<U>[] = [{ uDark: 1 }, { uEmpty: 1 }, { uLines: 1 }, { uVoid: 1, uParallax: 0 }];
+const BURN_ORDER = ["chair", "table", "apple", "rug", "painting", "clock", "bust", "goblets", "cabinet", "fire"];
 
-function demonIntro() {
-  setChapter(3);
-  const steps = C.demon.steps.map((s, i) => `<li>${btn(s.button, "d:" + i, "doubt")}<span class="gone" hidden>${esc(s.line)}</span></li>`).join("");
-  show(
-    `<h2>${esc(C.demon.head)}</h2>${p(C.demon.body)}${quote(C.demon.quote, C.demon.cite)}${p(C.demon.ask)}<ol class="doubts">${steps}</ol>`,
+async function demonIntro() {
+  chapter(3, "ember");
+  shot(SHOTS.demon, 3);
+  const steps = C.demon.steps.map((s, i) => `<li><button class="doubt" data-act="d:${i}" ${i ? "disabled" : ""}><span class="n">0${i + 1}</span><span class="t">${esc(s.button)}</span></button><span class="gone">${esc(s.line)}</span></li>`).join("");
+  await show(
+    `${label("IV \u00b7 Meditation I")}<h2>${esc(C.demon.head)}</h2>${para(C.demon.body)}${quote(C.demon.quote, C.demon.cite)}
+     ${para(C.demon.ask, "dim")}<ol class="doubts">${steps}</ol>`,
     {
       d: async (el) => {
         const i = +el.dataset.act!.split(":")[1];
         const li = el.parentElement!;
         (el as HTMLButtonElement).disabled = true;
         li.classList.add("done");
-        li.querySelector<HTMLElement>(".gone")!.hidden = false;
-        pic.to(DOUBT[i], i === 3 ? 2.6 : 2.2, "power1.inOut");
-        const nextBtn = body.querySelector<HTMLButtonElement>(`[data-act="d:${i + 1}"]`);
-        if (nextBtn) { nextBtn.disabled = false; nextBtn.focus(); return; }
-        await wait(2.6);
-        pic.to({ uCogito: 1 }, 2.4, "power2.out");
-        append(
-          `<h3>${esc(C.demon.left)}</h3>${quote(C.demon.quote2, C.demon.cite2)}${p(C.demonExtra.cogito)}${p(C.demon.next)}
-           <div class="row">${btn(C.demonExtra.onward, "next", "primary")}</div>`,
-          { next: vatIntro },
-        );
+        await doubt(i);
+        const next = story.querySelector<HTMLButtonElement>(`[data-act="d:${i + 1}"]`);
+        if (next) { next.disabled = false; next.focus(); return; }
+        cogito();
       },
     },
-    // only the first doubt is available at the start; each one unlocks the next
-    () => body.querySelectorAll<HTMLButtonElement>(".doubt").forEach((b, i) => (b.disabled = i > 0)),
   );
 }
 
-// ---------- chapter 5: the vat ----------
+async function doubt(i: number) {
+  const R = S.room;
+  if (i === 0) {
+    tweenFire(0, 3);
+    gsap.to((R.beam.material as THREE.ShaderMaterial).uniforms.uAmount, { value: 1.6, duration: D(3) });
+    await wait(1.8);
+  } else if (i === 1) {
+    document.body.dataset.theme = "ember";
+    BURN_ORDER.forEach((k, j) => { const u = R.dissolves[k]; if (u) gsap.to(u, { value: 1, duration: D(1.8), delay: D(j * 0.28), ease: "power1.in" }); });
+    sound.swell(73, 5);
+    await wait(2.4);
+  } else if (i === 2) {
+    document.body.dataset.theme = "ink";
+    // light the empty room evenly so the drawing finds every edge, then draw it
+    R.lights.hemi.color.set(0xffffff); R.lights.hemi.groundColor.set(0x6a6a6a);
+    gsap.to(R.lights.hemi, { intensity: 2.6, duration: D(1.2) });
+    R.dust.points.visible = false; R.beam.visible = false;
+    gsap.to(S.fx.amounts.ink, { value: 1, duration: D(1.8), ease: "power2.inOut" });
+    gsap.to(S.fx.rays.blendMode.opacity, { value: 0, duration: D(1.5) });
+    await wait(1.6);
+  } else {
+    // even arithmetic: the whole room comes apart into points and falls into one light
+    const cl = S.cloud;
+    cl.points.visible = true;
+    cl.u.uShow.value = 1;
+    gsap.to(S.fx.amounts.ink, { value: 0, duration: D(0.8) });
+    R.arch.visible = false; R.sky.visible = false; R.state.moonOn = false; R.beam.visible = false; R.dust.points.visible = false; R.lights.hemi.intensity = 0.35; R.lights.hemi.color.set(0x29324a); R.lights.hemi.groundColor.set(0x120c08);
+    sound.setDrone(2.2); sound.swell(55, 7);
+    shot(SHOTS.void, 6, "power2.inOut");
+    gsap.to(cl.u.uScatter, { value: 1, duration: D(2.6), ease: "sine.inOut" });
+    gsap.to(cl.u.uCollapse, { value: 1, duration: D(5.5), delay: D(1.6), ease: "power2.in" });
+    gsap.to((S.cogito.material as THREE.ShaderMaterial).uniforms.uAmount, { value: 1, duration: D(3), delay: D(4.6), ease: "power2.out" });
+    await wait(6.4);
+    cl.points.visible = false;
+  }
+}
 
-function vatIntro() {
-  setChapter(4);
-  // under cover of the dark, put the room back, then pull it away into a small lit pane
-  pic.set({ uDark: 0, uEmpty: 0, uLines: 0, uParallax: 0.5 });
-  pic.to({ uCogito: 0 }, 0.8);
-  pic.to({ uVat: 1 }, 0.001);
-  pic.to({ uVoid: 0 }, 2.4, "power2.inOut");
+async function cogito() {
+  document.body.dataset.theme = "void";
+  const think = $("#think");
+  think.textContent = C.demonExtra.think;
+  gsap.fromTo(think, { opacity: 0, letterSpacing: "0.3em" }, { opacity: 1, letterSpacing: "0em", duration: D(3), ease: "power2.out" });
+  append(`<h3>${esc(C.demon.left)}</h3>${quote(C.demon.quote2, C.demon.cite2)}${para(C.demonExtra.cogito)}${para(C.demon.next, "dim")}${cta(C.demonExtra.onward, "next")}`,
+    { next: vatIntro });
+}
+
+// ====================================================================== V. the vat: the room was in a tank all along
+
+async function vatIntro() {
+  chapter(4, "vat");
+  const R = S.room;
+  gsap.to($("#think"), { opacity: 0, duration: D(0.8) });
+  await gsap.to(veil, { opacity: 1, duration: D(0.9) }).then();
+  // put the room back, then pull the camera out of it
+  R.arch.visible = true; R.sky.visible = true; R.beam.visible = true; R.dust.points.visible = true; R.state.moonOn = true; R.lights.hemi.intensity = 0.35;
+  Object.values(R.dissolves).forEach((u) => (u.value = 0));
+  (S.cogito.material as THREE.ShaderMaterial).uniforms.uAmount.value = 0;
+  S.cloud.u.uScatter.value = 0; S.cloud.u.uCollapse.value = 0;
+  (R.beam.material as THREE.ShaderMaterial).uniforms.uAmount.value = 1;
+  R.setFire(1); sound.setFire(1); sound.setDrone(1); sound.setVat(1);
+  R.cutaway.forEach((o) => (o.visible = false));
+  R.sky.position.z = -2.3; R.sky.scale.setScalar(0.4);
+  S.vat.group.visible = true;
+  S.fx.rays.blendMode.opacity.value = 0;
+  S.rig.pos.set(...SHOTS.home.pos); S.rig.target.set(...SHOTS.home.target); S.rig.fov = SHOTS.home.fov!;
+  gsap.to(veil, { opacity: 0, duration: D(1.2), delay: 0.2 });
+  shot(SHOTS.vat, 6, "power2.inOut");
+  gsap.to(S.vat.amount, { value: 1, duration: D(3), delay: D(1.8) });
+  gsap.to(S.fx.amounts.vat, { value: 0.85, duration: D(3), delay: D(2) });
+  scene().background = new THREE.Color(0x010405);
+
   const answers: (boolean | undefined)[] = [undefined, undefined, undefined];
-  const claims = C.vat.claims
-    .map((c, i) => `<li><p><span class="num">${i + 1}</span>${esc(c)}</p><div class="tf" role="group" aria-label="Claim ${i + 1}">${btn(C.vat.agree, `t:${i}:1`, "seg")}${btn(C.vat.disagree, `t:${i}:0`, "seg")}</div></li>`)
-    .join("");
-  show(
-    `<h2>${esc(C.vat.head)}</h2>${p(C.vat.body)}${p(C.vatExtra.source, "muted")}<ol class="claims">${claims}</ol>
-     <div class="row">${btn(C.vatExtra.check, "check", "primary")}</div>
-     <p class="muted or">${esc(C.vatExtra.orElse)}</p><div class="row">${btn(C.vat.context, "ctx", "quiet")}</div>`,
+  const claims = C.vat.claims.map((c, i) =>
+    `<li><p><span class="n">0${i + 1}</span>${esc(c)}</p><div class="tf" role="group" aria-label="Claim ${i + 1}">
+      <button class="seg" data-act="t:${i}:1" aria-pressed="false">${C.vat.agree}</button><button class="seg" data-act="t:${i}:0" aria-pressed="false">${C.vat.disagree}</button></div></li>`).join("");
+  await show(
+    `${label("V \u00b7 Putnam, 1981")}<h2>${esc(C.vat.head)}</h2>${para(C.vat.body)}
+     <ol class="claims">${claims}</ol>
+     <div class="row"><button class="cta" data-act="check" disabled><span>${esc(C.vatExtra.check)}</span><i aria-hidden="true"></i></button>
+     <button class="quiet" data-act="ctx">${esc(C.vatExtra.orElse)} ${esc(C.vat.context)}</button></div>`,
     {
       t: (el) => {
         const [, i, v] = el.dataset.act!.split(":");
         answers[+i] = v === "1";
-        el.parentElement!.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.setAttribute("aria-pressed", String(b === el)));
-        body.querySelector<HTMLButtonElement>("[data-act=check]")!.disabled = answers.some((a) => a === undefined);
+        el.parentElement!.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === el)));
+        story.querySelector<HTMLButtonElement>("[data-act=check]")!.disabled = answers.some((a) => a === undefined);
       },
       check: () => {
         disable(".seg, [data-act=check], [data-act=ctx]");
         const falses = answers.flatMap((a, i) => (a ? [] : [i]));
         if (falses.length === 1) return stanceFrom(falses[0], C.vat.fine);
-        const lead = falses.length === 0 ? `${p(C.vat.clash)}<h3>${esc(C.vatExtra.pickOne)}</h3>` : `${p(C.vatExtra.many)}`;
+        const lead = falses.length === 0 ? `${para(C.vat.clash)}<h3>${esc(C.vatExtra.pickOne)}</h3>` : para(C.vatExtra.many);
         const opts = falses.length === 0 ? [0, 1, 2] : falses;
-        append(`${lead}<div class="choices">${opts.map((i) => btn(`${C.vatExtra.giveUp} ${i + 1}: ${C.vat.claims[i]}`, "u:" + i)).join("")}</div>`, {
-          u: (b) => { disable("[data-act^='u:']"); stanceFrom(+b.dataset.act!.split(":")[1]); },
-        });
+        // the clash: the tank flickers
+        gsap.fromTo(S.fx.amounts.vat, { value: 1.6 }, { value: 0.85, duration: D(1.2), ease: "steps(6)" });
+        append(`${lead}${choices(opts.map((i) => ({ text: `${C.vatExtra.giveUp} ${i + 1}: ${C.vat.claims[i]}`, act: "u:" + i })))}`,
+          { u: (b) => { disable("[data-act^='u:']"); stanceFrom(+b.dataset.act!.split(":")[1]); } });
       },
       ctx: () => { disable(".seg, [data-act=check], [data-act=ctx]"); stance("context"); },
     },
-    () => disable("[data-act=check]"),
+    "hud",
   );
 }
+const scene = () => S.scene;
 
-function stanceFrom(claim: number, lead?: string) {
-  const s: C.Stance = claim === 0 ? "skeptic" : claim === 1 ? "moore" : "closure";
-  stance(s, lead);
-}
-
+function stanceFrom(claim: number, lead?: string) { stance(claim === 0 ? "skeptic" : claim === 1 ? "moore" : "closure", lead); }
 function stance(s: C.Stance, lead?: string) {
-  S.stance = s;
-  const st = C.stances[s];
-  append(
-    `${lead ? p(lead) : ""}<h3>${esc(st.name)}</h3>${p(st.who, "muted")}${p(st.says)}<h3>The catch</h3>${p(C.stanceProblem[s])}
-     <div class="row">${btn("See your result", "res", "primary")}</div>`,
-    { res: resultPage },
-  );
+  st.stance = s;
+  const x = C.stances[s];
+  shot(SHOTS.vatClose, 3);
+  append(`${lead ? para(lead) : ""}<h3 class="big">${esc(x.name)}</h3>${label(x.who)}${para(x.says)}<h3>The catch</h3>${para(C.stanceProblem[s])}${cta("See your result", "res")}`, { res: resultPage });
 }
 
-// ---------- the result ----------
+// ====================================================================== the result: a card you can keep
 
-function findTensions(): string[] {
-  const t: string[] = [];
-  const T = C.tensions;
-  if (S.sureAwake === false && S.stance === "moore") t.push(T.noDreamMoore);
-  if (S.sureAwake === true && S.stance === "skeptic") t.push(T.dreamSkeptic);
-  if (S.ending === "stop" && S.stance === "skeptic") t.push(T.stopSkeptic);
-  if (S.ending === "regress" && S.stance === "moore") t.push(T.regressMoore);
-  if (S.ending === "circle" && S.stance === "moore") t.push(T.circleMoore);
-  if (S.dreamRight === false && S.sureAwake === true) t.push(T.wrongSure);
+function tensions(): string[] {
+  const t: string[] = [], T = C.tensions;
+  if (st.sureAwake === false && st.stance === "moore") t.push(T.noDreamMoore);
+  if (st.sureAwake === true && st.stance === "skeptic") t.push(T.dreamSkeptic);
+  if (st.ending === "stop" && st.stance === "skeptic") t.push(T.stopSkeptic);
+  if (st.ending === "regress" && st.stance === "moore") t.push(T.regressMoore);
+  if (st.ending === "circle" && st.stance === "moore") t.push(T.circleMoore);
+  if (st.dreamRight === false && st.sureAwake === true) t.push(T.wrongSure);
   return t;
 }
 
-function resultPage() {
-  setChapter(5);
-  pic.to(ROOM, 2.6, "power2.inOut");
-  const st = C.stances[S.stance!];
-  const E = C.endings[S.ending!];
-  const gave = S.stance === "context" ? "You said it depends on who's asking." : `You gave up claim ${S.stance === "skeptic" ? 1 : S.stance === "moore" ? 2 : 3}.`;
+async function resultPage() {
+  chapter(5, "ember");
+  await gsap.to(veil, { opacity: 1, duration: D(0.9) }).then();
+  const R = S.room;
+  S.vat.group.visible = false; S.vat.amount.value = 0; S.fx.amounts.vat.value = 0; sound.setVat(0);
+  R.cutaway.forEach((o) => (o.visible = true));
+  R.sky.position.z = -4.8; R.sky.scale.setScalar(1);
+  S.fx.rays.blendMode.opacity.value = 1;
+  scene().background = new THREE.Color(0x020203);
+  S.rig.pos.set(...SHOTS.fire.pos); S.rig.target.set(...SHOTS.fire.target);
+  shot(SHOTS.home, 5, "power2.out");
+  gsap.to(veil, { opacity: 0, duration: D(1.4) });
+
+  const x = C.stances[st.stance!], E = C.endings[st.ending!];
+  const gave = st.stance === "context" ? "You said it depends on who's asking." : `You gave up claim ${st.stance === "skeptic" ? 1 : st.stance === "moore" ? 2 : 3}.`;
   const rows: [string, string][] = [
-    [C.result.started, C.beliefs[S.belief!]],
-    [C.result.chainEnd, `${E.name} (${E.camp})`],
-    [C.result.dreamGuess, S.dreamRight ? "You spotted the dream." : "The dream fooled you."],
-    [C.result.dreamSure, S.sureAwake ? "Yes" : "No"],
-    [C.result.vatGave, gave],
+    [C.result.started, C.beliefs[st.belief!]], [C.result.chainEnd, `${E.name} (${E.camp})`],
+    [C.result.dreamGuess, st.dreamRight ? "You spotted the dream." : "The dream fooled you."],
+    [C.result.dreamSure, st.sureAwake ? "Yes" : "No"], [C.result.vatGave, gave],
   ];
-  const t = findTensions();
-  show(
-    `<p class="kicker">${esc(C.result.head)}</p><h1 class="title">${esc(st.name)}</h1>${p(st.who, "muted")}
-     <h3>${esc(C.result.path)}</h3><dl class="path">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
-     <h3>${esc(C.tensions.head)}</h3>${t.length ? `<ul class="tensions">${t.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : p(C.tensions.none)}
-     <div class="row">${btn(C.result.again, "again", "primary")}</div>
+  const t = tensions();
+  await show(
+    `${label(C.result.head)}<h1 class="title stance"><em>${esc(x.name)}</em></h1>${label(x.who)}
+     <dl class="path">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+     <h3>${esc(C.tensions.head)}</h3>${t.length ? `<ul class="tensions">${t.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : para(C.tensions.none)}
+     <div class="row"><button class="cta" data-act="card"><span>Save your card</span><i aria-hidden="true"></i></button><button class="quiet" data-act="again">${esc(C.result.again)}</button></div>
      <details class="sources"><summary>${esc(C.result.sources)}</summary><ul>${C.sources.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
-     <p class="muted">Room built in Blender with CC0 models and textures from Poly Haven.</p></details>`,
-    { again: intro },
+     <p class="dim">The room is built from CC0 models and textures from Poly Haven. The sound is made in code.</p></details>`,
+    { again: () => location.reload(), card: () => saveCard(x.name, x.who, rows, t) },
+    "wide",
   );
 }
 
-intro();
+async function saveCard(name: string, who: string, rows: [string, string][], t: string[]) {
+  const shotUrl = await S.snapshot();
+  const img = new Image(); img.src = shotUrl; await img.decode();
+  await document.fonts.ready;
+  const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d")!;
+  const s = Math.max(W / img.width, H / img.height);
+  x.drawImage(img, (W - img.width * s) / 2, (H - img.height * s) / 2, img.width * s, img.height * s);
+  const g = x.createLinearGradient(0, H * 0.25, 0, H); g.addColorStop(0, "rgba(6,4,3,0)"); g.addColorStop(0.55, "rgba(6,4,3,0.88)"); g.addColorStop(1, "rgba(6,4,3,0.97)");
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = "#e48a4c"; x.font = "400 22px 'Geist Mono'"; x.fillText("HOW DO YOU KNOW?  \u00b7  MY RESULT", 72, 640);
+  x.fillStyle = "#f3e9d8"; x.font = "italic 300 128px 'Cormorant Garamond'"; x.fillText(name, 66, 770);
+  x.fillStyle = "rgba(243,233,216,0.6)"; x.font = "400 24px 'Geist Mono'"; x.fillText(who.toUpperCase(), 72, 820);
+  let y = 900;
+  x.font = "300 30px Geist";
+  for (const [k, v] of rows) { x.fillStyle = "rgba(243,233,216,0.5)"; x.fillText(k, 72, y); x.fillStyle = "#f3e9d8"; x.fillText(v, 420, y); y += 52; }
+  if (t.length) { x.fillStyle = "#e48a4c"; x.font = "italic 400 34px 'Cormorant Garamond'"; x.fillText(`${t.length} place${t.length > 1 ? "s" : ""} where my answers pull apart.`, 72, y + 40); }
+  const a = document.createElement("a"); a.download = "how-do-you-know.png"; a.href = c.toDataURL("image/png"); a.click();
+}
+
+// ====================================================================== sound toggle, boot
+
+const soundBtn = $<HTMLButtonElement>("#sound");
+function syncSoundBtn() { soundBtn.textContent = sound.on ? "Sound on" : "Sound off"; soundBtn.setAttribute("aria-pressed", String(sound.on)); }
+soundBtn.addEventListener("click", () => { if (!sound.on) sound.start(); else sound.setOn(false); syncSoundBtn(); });
+
+async function boot() {
+  const pct = $("#pct");
+  try {
+    S = await buildStage(canvas, (p) => (pct.textContent = String(Math.round(p * 100)).padStart(2, "0")));
+  } catch (err) {
+    console.error(err);
+    $("#loader").innerHTML = `<p class="label">This needs WebGL, which this browser doesn't have turned on.</p>`;
+    return;
+  }
+  S.onFrame(placeHotspots);
+  if (import.meta.env.DEV) Object.assign(window, { __S: S, __SHOTS: SHOTS });
+  await wait(0.3);
+  gsap.to("#loader", { opacity: 0, duration: D(1.2), onComplete: () => $("#loader").remove() });
+  gsap.to(veil, { opacity: 0, duration: D(2.5), delay: 0.3 });
+  intro();
+}
+boot();
