@@ -7,7 +7,8 @@ import * as THREE from "three";
 import gsap from "gsap";
 import * as C from "./copy";
 import { buildStage, SHOTS, type Shot } from "./stage";
-import { Sound } from "./audio";
+import { Sound, type Sfx } from "./audio";
+import { makeCard } from "./card";
 import { buildSpace, type StarNode } from "./space";
 
 // ====================================================================== setup
@@ -19,6 +20,7 @@ const story = $("#story");
 const rail = $("#rail");
 const hot = $("#hot");
 const veil = $("#veil");
+const pain = $("#pain");
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const sound = new Sound();
 gsap.ticker.lagSmoothing(0);   // keep story timing honest even if a frame stalls
@@ -32,13 +34,16 @@ let SP!: ReturnType<typeof buildSpace>;
 let roomLoaded!: () => void;
 const roomReady = new Promise<void>((r) => (roomLoaded = r));
 
-type State = { belief?: C.Belief; chain: string[]; ending?: C.Ending; dreamLeft: boolean; dreamRight?: boolean; sureAwake?: boolean; stance?: C.Stance };
+type State = {
+  belief?: C.Belief; chain: string[]; ending?: C.Ending; dreamLeft: boolean; dreamRight?: boolean; sureAwake?: boolean; stance?: C.Stance;
+  mathTyped?: string; claims?: boolean[]; mooreYes?: boolean; waxYes?: boolean; seminar?: boolean; maxStake?: number;
+};
 let st: State = { chain: [], dreamLeft: false };
 
 // ====================================================================== the text layer
 
-const CHAPTERS = ["Sure", "Reasons", "Dream", "Demon", "Vat"];
-const ROMAN = ["I", "II", "III", "IV", "V"];
+const CHAPTERS = ["Sure", "Reasons", "Dream", "Demon", "Vat", "Ways out"];
+const ROMAN = ["I", "II", "III", "IV", "V", "VI"];
 function chapter(n: number, theme: "space" | "ember" | "dream" | "ink" | "vat" = "space") {
   if (n !== 1) document.documentElement.style.setProperty("--squeeze", "75");
   rail.innerHTML = CHAPTERS.map((c, i) => `<li class="${i < n ? "done" : ""}"${i === n ? ' aria-current="step"' : ""}><span>${ROMAN[i]}</span>${c}</li>`).join("");
@@ -53,7 +58,12 @@ story.addEventListener("click", (e) => {
   if (!el || (el as HTMLButtonElement).disabled) return;
   const act = el.dataset.act!;
   const key = Object.keys(handlers).find((k) => act === k || act.startsWith(k + ":"));
-  if (key) { sound.tick(520 + Math.random() * 260); handlers[key](el); }
+  if (key) { sound.sfx(el.classList.contains("cta") ? "confirmation_004" : "select_005", { volume: 0.4 }); handlers[key](el); }
+});
+let lastHover: Element | null = null;
+story.addEventListener("pointerover", (e) => {
+  const b = (e.target as HTMLElement).closest("button:not(:disabled)");
+  if (b && b !== lastHover) { lastHover = b; sound.sfx("tick_004", { volume: 0.12 }); }
 });
 // number keys pick choices
 window.addEventListener("keydown", (e) => {
@@ -124,6 +134,7 @@ let world: "space" | "room" = "space";
 async function toRoom() {
   if (world === "room") return;
   await roomReady;
+  sound.whoosh(2.2, { up: false, gain: 0.4 }); sound.swell(110, 5);
   await gsap.to(veil, { opacity: 1, duration: D(1.1) }).then();
   world = "room";
   SP.pause(true); S.pause(false);
@@ -134,6 +145,7 @@ async function toRoom() {
 }
 async function toSpace() {
   if (world === "space") return;
+  sound.whoosh(2.2, { up: true, gain: 0.4 }); sound.swell(147, 5);
   await gsap.to(veil, { opacity: 1, duration: D(1.1) }).then();
   world = "space";
   S.pause(true); SP.pause(false);
@@ -170,7 +182,7 @@ function hotspots(on: boolean) {
   hotOn = on;
   hot.innerHTML = on ? (Object.keys(PICK) as C.Belief[]).map((b) => `<button class="spot" data-b="${b}" aria-label="${esc(C.beliefs[b])}"></button>`).join("") : "";
   hot.querySelectorAll<HTMLButtonElement>(".spot").forEach((el) => {
-    el.addEventListener("click", () => { sound.tick(700); choose(el.dataset.b as C.Belief); });
+    el.addEventListener("click", () => { sound.sfx("glass_004", { volume: 0.4 }); choose(el.dataset.b as C.Belief); });
     el.addEventListener("pointerenter", () => { const n = pickStars[el.dataset.b as C.Belief]; if (n) gsap.to(n.text, { fillOpacity: 1, duration: 0.2 }); });
   });
 }
@@ -245,7 +257,8 @@ function launch(el: HTMLElement, text: string) {
   const prev = chainNodes[chainNodes.length - 1];
   chainNodes.push(n);
   frameChain();
-  sound.tick(880 + chainNodes.length * 40);
+  sound.whoosh(2.3, { up: true, gain: 0.35 });
+  setTimeout(() => sound.sfx("glass_001", { volume: 0.4, rate: 0.75 + chainNodes.length * 0.07, vary: 0 }), D(2.15) * 1000);
   return SP.rise(n, prev, D(2.4));
 }
 
@@ -279,37 +292,49 @@ async function ask(step: number) {
 
 async function end(e: C.Ending) {
   st.ending = e;
+  await actEnding(e);
+  trilemmaPage();
+}
+
+// stars and lines added just to act out an ending; cleared before moving on
+const extras: { nodes: StarNode[]; links: THREE.Object3D[] } = { nodes: [], links: [] };
+function clearExtras() {
+  extras.nodes.splice(0).forEach((n) => SP.remove(n));
+  extras.links.splice(0).forEach((l) => SP.con.remove(l));
+}
+
+/** Play an ending out on the constellation. Also used to preview the endings you didn't reach. */
+async function actEnding(e: C.Ending) {
   const last = chainNodes[chainNodes.length - 1], root = chainNodes[0];
   if (e === "regress") {
     // the questions never stop: a line of new stars runs off into deep space
-    const dir = last.pos.clone().sub(chainNodes[chainNodes.length - 2].pos).normalize();
+    const prevPos = chainNodes.length > 1 ? chainNodes[chainNodes.length - 2].pos : last.pos.clone().add(new THREE.Vector3(-1, -1, 0));
+    const dir = last.pos.clone().sub(prevPos).normalize();
     let prev = last;
-    sound.swell(98, 6);
-    for (let i = 1; i <= 16; i++) {
-      const n = SP.addNode(i < 6 ? "and how do you know that?" : "", last.pos.clone().addScaledVector(dir, i * 2.4 + i * i * 0.18), { temp: 9000 - i * 300 });
+    sound.swell(98, 6); sound.whoosh(4, { up: true, gain: 0.35 });
+    for (let i = 1; i <= 14; i++) {
+      const n = SP.addNode(i < 5 ? "and how do you know that?" : "", last.pos.clone().addScaledVector(dir, i * 2.4 + i * i * 0.18), { temp: 9000 - i * 300 });
       n.text.fontSize = 0.2;
-      SP.ignite(n, i * 0.22);
-      SP.link(prev.pos, n.pos, 0.6);
+      SP.ignite(n, i * 0.2);
+      extras.nodes.push(n); extras.links.push(SP.link(prev.pos, n.pos, 0.6));
       prev = n;
-      await wait(0.16);
+      await wait(0.15);
     }
-    look(last.pos.clone().addScaledVector(dir, 14), 12, 4.5);
+    look(last.pos.clone().addScaledVector(dir, 12), 12, 4.5);
     await wait(4);
     frameChain();
   } else if (e === "circle") {
     // the last reason leans back on the first: the constellation closes into a loop
-    SP.link(last.pos, root.pos, 1.6);
-    sound.swell(131, 4);
-    const c = new THREE.Box3(); chainNodes.forEach((n) => c.expandByPoint(n.pos));
+    extras.links.push(SP.link(last.pos, root.pos, 1.6));
+    sound.swell(131, 4); sound.sfx("glass_004", { volume: 0.4, rate: 0.8 });
     gsap.to(SP.rig, { yaw: SP.rig.yaw + Math.PI * 0.9, duration: D(9), ease: "power1.inOut" });
     await wait(3);
   } else {
     // you stop: the last star swells into a bedrock star everything else hangs from
     gsap.to((last.glow.material as THREE.ShaderMaterial).uniforms.uSize, { value: 3, duration: D(1.6), ease: "power3.out" });
-    SP.flare(last); sound.swell(82, 4);
+    SP.flare(last); sound.swell(82, 4); sound.sfx("bong_001", { volume: 0.5, rate: 0.7 });
     await wait(2.4);
   }
-  trilemmaPage();
 }
 
 function trilemmaSvg(e: C.Ending) {
@@ -328,12 +353,24 @@ function trilemmaSvg(e: C.Ending) {
 
 async function trilemmaPage() {
   const E = C.endings[st.ending!];
+  const others = (["stop", "circle", "regress"] as C.Ending[]).filter((k) => k !== st.ending);
   await show(
     `${label(E.camp)}<h2>${esc(C.trilemma.head)}</h2>${trilemmaSvg(st.ending!)}
      ${para(E.you)}${para(C.trilemma.body, "dim")}
      <h3>The catch</h3>${para(E.problem)}
+     <h3>${esc(C.tryEndings.head)}</h3>${para(C.tryEndings.note, "dim")}
+     ${choices(others.map((k) => ({ text: C.endings[k].name, act: "o:" + k })))}
+     <div id="otherOut"></div>
      ${cta("Next: the dream", "next")}`,
-    { next: async () => { await toRoom(); dreamIntro(); } }, "wide",
+    {
+      o: async (el) => {
+        const k = el.dataset.act!.split(":")[1] as C.Ending;
+        (el as HTMLButtonElement).disabled = true;
+        $("#otherOut").insertAdjacentHTML("beforeend", `<div class="other"><p class="label">${esc(C.endings[k].camp)}</p>${para(C.endings[k].problem)}</div>`);
+        await actEnding(k);
+      },
+      next: async () => { await toRoom(); clearExtras(); dreamIntro(); },
+    }, "wide",
   );
   story.querySelectorAll<SVGGeometryElement>("svg.tri .p").forEach((p, i) => {
     const len = p.getTotalLength?.() ?? 400;
@@ -342,7 +379,7 @@ async function trilemmaPage() {
   });
 }
 
-// ====================================================================== III. the dream: two live rooms side by side
+// ====================================================================== III. the dream: reality checks, then two live rooms side by side
 
 const divider = $("#divider");
 let dragging = false;
@@ -362,21 +399,107 @@ async function dreamIntro() {
   chapter(2, "dream");
   shot(SHOTS.dream, 3);
   await show(
-    `${label("III \u00b7 Meditation I")}<h2>${esc(C.dream.head)}</h2>${quote(C.dream.quote, C.dream.cite)}${para(C.dreamExtra.setup)}${cta(C.dreamExtra.show, "go")}`,
-    { go: dreamTest },
+    `${label("Meditation I")}<h2>${esc(C.dream.head)}</h2>${quote(C.dream.quote, C.dream.cite)}${para(C.dreamExtra.setup)}${cta(C.checks.head, "go")}`,
+    { go: () => checks(false) },
   );
 }
 
+/** Press-and-hold: fills a ring on the button, then calls done. */
+function holdButton(el: HTMLElement, ms: number, done: () => void) {
+  let t: gsap.core.Tween | null = null;
+  const start = (e: Event) => {
+    e.preventDefault();
+    if ((el as HTMLButtonElement).disabled) return;
+    el.classList.add("holding");
+    t = gsap.fromTo(el, { "--p": 0 }, { "--p": 1, duration: D(ms / 1000), ease: "none", onComplete: () => { el.classList.remove("holding"); done(); } });
+  };
+  const stop = () => { if (t && t.progress() < 1) { t.kill(); gsap.to(el, { "--p": 0, duration: 0.25 }); } el.classList.remove("holding"); };
+  el.addEventListener("pointerdown", start);
+  el.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) start(e); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((n) => el.addEventListener(n, stop));
+  el.addEventListener("keyup", stop);
+}
+
+async function checks(dreaming: boolean) {
+  const done = new Set<string>();
+  if (dreaming) {
+    S.fx.split.dreamFull = true;
+    gsap.to(S.fx.amounts.dream, { value: 0.75, duration: D(2.5), ease: "sine.inOut" });
+    sound.setDream(0.8); sound.sfx("glass_004", { volume: 0.4, rate: 0.7 }); sound.swell(147, 5);
+  }
+  shot(SHOTS.dream, 2.4);
+  const K = C.checks;
+  await show(
+    `${label(dreaming ? "Inside the dream" : "Reality checks")}<h2>${esc(dreaming ? K.nowDream : K.head)}</h2>${dreaming ? "" : para(K.intro)}
+     <div class="checks">
+       <button class="check" data-act="k:clock"><span class="dot"></span>${esc(K.clock.button)}</button>
+       <button class="check" data-act="k:page"><span class="dot"></span>${esc(K.page.button)}</button>
+       <button class="check hold" id="pinch"><span class="dot"></span>${esc(K.pinch.button)}</button>
+     </div>
+     <div class="readout" id="readout" aria-live="polite"></div>`,
+    {
+      k: async (el) => {
+        const which = el.dataset.act!.split(":")[1] as "clock" | "page";
+        el.classList.add("done"); (el as HTMLButtonElement).disabled = true;
+        const out = $("#readout");
+        if (which === "clock") {
+          shot(SHOTS.clock, 1.8);
+          sound.sfx("tick_001", { volume: 0.5 }); setTimeout(() => sound.sfx("tick_002", { volume: 0.5 }), 1000);
+          await wait(1.9);
+          out.innerHTML = para(dreaming ? K.clock.dream : K.clock.awake);
+        } else {
+          shot(SHOTS.paper, 1.8);
+          await wait(1.4);
+          const a = S.room.readPage(); sound.sfx("scratch_004", { volume: 0.25 });
+          await wait(1.2);
+          const b = S.room.readPage(); sound.sfx("scratch_004", { volume: 0.25, rate: 1.2 });
+          out.innerHTML = `<div class="page"><p>${esc(a)}</p><p>${esc(b)}</p></div>` + para(dreaming ? K.page.dream : K.page.awake);
+        }
+        mark(which);
+      },
+    },
+  );
+  const pinch = $("#pinch");
+  holdButton(pinch, 1100, () => {
+    pinch.classList.add("done"); (pinch as HTMLButtonElement).disabled = true;
+    const out = $("#readout");
+    if (dreaming) {
+      gsap.fromTo(S.fx.amounts.dream, { value: 1.3 }, { value: 0.75, duration: D(2), ease: "power2.out" });
+      sound.whoosh(1.4, { up: false, gain: 0.35 });
+    } else {
+      gsap.fromTo(pain, { opacity: 0.85 }, { opacity: 0, duration: D(1.2), ease: "power2.out" });
+      sound.sfx("error_004", { volume: 0.35 });
+    }
+    out.innerHTML = para(dreaming ? K.pinch.dream : K.pinch.awake);
+    mark("pinch");
+  });
+  function mark(k: string) {
+    done.add(k);
+    if (done.size < 3) return;
+    setTimeout(() => {
+      if (!dreaming) append(`${para(K.awakeDone)}${cta(K.enterDream, "sleep")}`, { sleep: () => checks(true) });
+      else append(`${para(K.dreamDone)}${cta(K.next, "split")}`, {
+        split: () => {
+          // wake for the harder test: two rooms side by side, and no checks allowed
+          gsap.to(S.fx.amounts.dream, { value: 0, duration: D(1.6) }); sound.setDream(0);
+          S.fx.split.dreamFull = false;
+          dreamTest();
+        },
+      });
+    }, 900);
+  }
+}
+
 async function dreamTest() {
+  shot(SHOTS.dream, 2.4);
   S.fx.split.dreamLeft = st.dreamLeft;
   document.body.classList.add("splitting");
   setSplit(0.6);
   gsap.fromTo(divider, { opacity: 0 }, { opacity: 1, duration: D(0.6) });
-  const o = { x: 0.62 };
-  const o2 = o; o2.x = 0.6;
+  const o = { x: 0.6 };
   gsap.to(o, { x: 0.78, duration: D(1.1), yoyo: true, repeat: 1, ease: "sine.inOut", delay: 0.6, onUpdate: () => setSplit(o.x) });
   await show(
-    `${label("III \u00b7 Drag the line")}<h2>${esc(C.dream.ask)}</h2>${para(C.dreamExtra.drag, "dim")}
+    `${label("Drag the line")}<h2>${esc(C.dream.ask)}</h2>${para(C.dreamExtra.drag, "dim")}
      ${choices([{ text: C.dream.left, act: "g:left" }, { text: C.dream.right, act: "g:right" }])}`,
     {
       g: async (el) => {
@@ -384,13 +507,12 @@ async function dreamTest() {
         st.dreamRight = saidLeft === st.dreamLeft;
         disable("button");
         document.body.classList.remove("splitting");
-        // the dream side spreads over the whole picture, and starts to swim
         const p = { x: S.fx.split.split };
         gsap.to(p, { x: st.dreamLeft ? 1 : 0, duration: D(1.4), ease: "power3.inOut", onUpdate: () => setSplit(p.x), onComplete: () => {
           S.fx.split.split = -1; S.fx.split.dreamFull = true; gsap.to(divider, { opacity: 0, duration: 0.3 });
         } });
         gsap.to(S.fx.amounts.dream, { value: 1, duration: D(2.5), ease: "sine.inOut" });
-        sound.swell(147, 4);
+        sound.setDream(1); sound.sfx("glass_004", { volume: 0.4, rate: 0.6 }); sound.swell(147, 4);
         await wait(1.5);
         dreamReveal();
       },
@@ -400,79 +522,95 @@ async function dreamTest() {
 
 async function dreamReveal() {
   await show(
-    `${label("III \u00b7 " + (st.dreamRight ? "Caught it" : "Fooled"))}<h2>${esc(st.dreamRight ? C.dreamExtra.right : C.dreamExtra.wrong)}</h2>
+    `${label(st.dreamRight ? "Caught it" : "Fooled")}<h2>${esc(st.dreamRight ? C.dreamExtra.right : C.dreamExtra.wrong)}</h2>
      ${para(C.dream.tells)}${para(C.dream.point)}${quote(C.dream.quote2, C.dream.cite2)}
      <h3>${esc(C.dream.ask2)}</h3>${choices([{ text: C.dream.yes, act: "s:yes" }, { text: C.dream.no, act: "s:no" }])}`,
     {
       s: (el) => {
         st.sureAwake = el.dataset.act === "s:yes";
         disable(".choices button");
-        // wake up
         gsap.to(S.fx.amounts.dream, { value: 0, duration: D(2.4), ease: "power2.inOut", onComplete: () => { S.fx.split.dreamFull = false; } });
-        gsap.delayedCall(D(1.2), () => { S.fx.split.dreamFull = false; });
+        sound.setDream(0); sound.whoosh(1.8, { up: true, gain: 0.3 });
         append(`${para(st.sureAwake ? C.dreamExtra.sureYes : C.dreamExtra.sureNo)}${cta("Next: the demon", "next")}`, { next: demonIntro });
       },
     },
   );
 }
 
-// ====================================================================== IV. the demon: doubt the room away
+// ====================================================================== IV. the demon: it changes your answer, then the room
 
 const BURN_ORDER = ["chair", "table", "apple", "rug", "painting", "clock", "bust", "goblets", "cabinet", "fire"];
 
 async function demonIntro() {
   chapter(3, "ember");
   shot(SHOTS.demon, 3);
-  const steps = C.demon.steps.map((s, i) => `<li><button class="doubt" data-act="d:${i}" ${i ? "disabled" : ""}><span class="n">${i + 1}</span><span class="t">${esc(s.button)}</span></button><span class="gone">${esc(s.line)}</span></li>`).join("");
+  sound.swell(65, 6, [1, 1.19, 1.5]);
   await show(
-    `${label("IV \u00b7 Meditation I")}<h2>${esc(C.demon.head)}</h2>${para(C.demon.body)}${quote(C.demon.quote, C.demon.cite)}
-     ${para(C.demon.ask, "dim")}<ol class="doubts">${steps}</ol>`,
-    {
-      d: async (el) => {
-        const i = +el.dataset.act!.split(":")[1];
-        const li = el.parentElement!;
-        (el as HTMLButtonElement).disabled = true;
-        li.classList.add("done");
-        await doubt(i);
-        const next = story.querySelector<HTMLButtonElement>(`[data-act="d:${i + 1}"]`);
-        if (next) { next.disabled = false; next.focus(); return; }
-        cogito();
-      },
-    },
+    `${label("Meditation I")}<h2>${esc(C.demon.head)}</h2>${para(C.demon.body)}${quote(C.demon.quote, C.demon.cite)}
+     <h3>${esc(C.math.ask)}</h3>
+     <form class="sum" id="sum"><span>2 + 3 =</span><input id="sumIn" inputmode="numeric" autocomplete="off" maxlength="3" aria-label="Your answer" /><button class="cta" type="submit"><span>${esc(C.math.submit)}</span></button></form>`,
   );
+  const form = $<HTMLFormElement>("#sum"), input = $<HTMLInputElement>("#sumIn");
+  input.focus({ preventScroll: true });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const typed = input.value.trim() || "5";
+    if (st.mathTyped) return;
+    st.mathTyped = typed;
+    const n = parseInt(typed, 10);
+    const shown = String(Number.isFinite(n) ? (n === 5 ? 6 : n + 1) : 6);
+    input.readOnly = true; form.querySelector("button")!.disabled = true;
+    // the demon gets to it
+    let i = 0;
+    const flick = setInterval(() => { input.value = String(Math.floor(Math.random() * 10)); sound.sfx(i % 2 ? "glitch_002" : "glitch_004", { volume: 0.3 }); if (++i > 7) { clearInterval(flick); input.value = shown; input.classList.add("wrong"); } }, 70);
+    S.fx.amounts.glitch.value = 1; gsap.to(S.fx.amounts.glitch, { value: 0, duration: D(0.9), ease: "steps(5)" });
+    setTimeout(() => {
+      const steps = C.demon.steps.map((s, i) => `<li><button class="doubt" data-act="d:${i}" ${i ? "disabled" : ""}><span class="n">${i + 1}</span><span class="t">${esc(s.button)}</span></button><span class="gone">${esc(s.line)}</span></li>`).join("");
+      append(`${para(C.math.after(typed, shown))}${para(C.math.note, "dim")}${para(C.demon.ask)}<ol class="doubts">${steps}</ol>`, {
+        d: async (el) => {
+          const k = +el.dataset.act!.split(":")[1];
+          (el as HTMLButtonElement).disabled = true;
+          el.parentElement!.classList.add("done");
+          await doubt(k);
+          const next = story.querySelector<HTMLButtonElement>(`[data-act="d:${k + 1}"]`);
+          if (next) { next.disabled = false; next.focus(); return; }
+          cogito();
+        },
+      });
+    }, 700);
+  });
 }
 
 async function doubt(i: number) {
   const R = S.room;
   if (i === 0) {
-    tweenFire(0, 3);
+    tweenFire(0, 3); sound.whoosh(2.4, { up: false, gain: 0.25 });
     gsap.to((R.beam.material as THREE.ShaderMaterial).uniforms.uAmount, { value: 1.6, duration: D(3) });
     await wait(1.8);
   } else if (i === 1) {
-    document.body.dataset.theme = "ember";
     BURN_ORDER.forEach((k, j) => { const u = R.dissolves[k]; if (u) gsap.to(u, { value: 1, duration: D(1.8), delay: D(j * 0.28), ease: "power1.in" }); });
-    sound.swell(73, 5);
+    sound.swell(73, 5); sound.whoosh(3, { up: true, gain: 0.3 });
     await wait(2.4);
   } else if (i === 2) {
     document.body.dataset.theme = "ink";
-    // light the empty room evenly so the drawing finds every edge, then draw it
     R.lights.hemi.color.set(0xffffff); R.lights.hemi.groundColor.set(0x6a6a6a);
     gsap.to(R.lights.hemi, { intensity: 2.6, duration: D(1.2) });
     R.dust.points.visible = false; R.beam.visible = false;
     gsap.to(S.fx.amounts.ink, { value: 1, duration: D(1.8), ease: "power2.inOut" });
+    sound.sfx("scratch_004", { volume: 0.4, rate: 0.7 });
     await wait(1.6);
   } else {
-    // even arithmetic: the whole room comes apart into points and falls into one light
     const cl = S.cloud;
-    cl.points.visible = true;
-    cl.u.uShow.value = 1;
+    cl.points.visible = true; cl.u.uShow.value = 1;
     gsap.to(S.fx.amounts.ink, { value: 0, duration: D(0.8) });
-    R.arch.visible = false; R.sky.visible = false; R.state.moonOn = false; R.beam.visible = false; R.dust.points.visible = false; R.lights.hemi.intensity = 0.35; R.lights.hemi.color.set(0x29324a); R.lights.hemi.groundColor.set(0x120c08);
-    sound.setDrone(2.2); sound.swell(55, 7);
+    R.arch.visible = false; R.sky.visible = false; R.state.moonOn = false; R.beam.visible = false; R.dust.points.visible = false;
+    R.lights.hemi.intensity = 0.35; R.lights.hemi.color.set(0x29324a); R.lights.hemi.groundColor.set(0x120c08);
+    sound.setDrone(2.2); sound.swell(55, 8); sound.whoosh(5, { up: false, gain: 0.3 });
     shot(SHOTS.void, 6, "power2.inOut");
     gsap.to(cl.u.uScatter, { value: 1, duration: D(2.6), ease: "sine.inOut" });
     gsap.to(cl.u.uCollapse, { value: 1, duration: D(5.5), delay: D(1.6), ease: "power2.in" });
     gsap.to((S.cogito.material as THREE.ShaderMaterial).uniforms.uAmount, { value: 1, duration: D(3), delay: D(4.6), ease: "power2.out" });
+    setTimeout(() => sound.sfx("bong_001", { volume: 0.5, rate: 0.5 }), D(5) * 1000);
     await wait(6.4);
     cl.points.visible = false;
   }
@@ -487,73 +625,234 @@ async function cogito() {
     { next: vatIntro });
 }
 
-// ====================================================================== V. the vat: the room was in a tank all along
+// ====================================================================== V. the vat: the room was a simulation, fed to a brain in a jar
 
-async function vatIntro() {
-  chapter(4, "vat");
+function restoreRoom() {
   const R = S.room;
-  gsap.to($("#think"), { opacity: 0, duration: D(0.8) });
-  await gsap.to(veil, { opacity: 1, duration: D(0.9) }).then();
-  // put the room back, then pull the camera out of it
   R.arch.visible = true; R.sky.visible = true; R.beam.visible = true; R.dust.points.visible = true; R.state.moonOn = true; R.lights.hemi.intensity = 0.35;
   Object.values(R.dissolves).forEach((u) => (u.value = 0));
   (S.cogito.material as THREE.ShaderMaterial).uniforms.uAmount.value = 0;
   S.cloud.u.uScatter.value = 0; S.cloud.u.uCollapse.value = 0;
   (R.beam.material as THREE.ShaderMaterial).uniforms.uAmount.value = 1;
-  R.setFire(1); sound.setFire(1); sound.setDrone(1); sound.setVat(1);
-  R.cutaway.forEach((o) => (o.visible = false));
-  R.sky.position.z = -2.3; R.sky.scale.setScalar(0.4);
-  S.vat.group.visible = true;
+  R.setFire(1); sound.setFire(1); sound.setDrone(1);
+  S.renderer.shadowMap.needsUpdate = true;
+}
+
+async function vatIntro() {
+  chapter(4, "vat");
+  gsap.to($("#think"), { opacity: 0, duration: D(0.8) });
+  await gsap.to(veil, { opacity: 1, duration: D(0.9) }).then();
+  restoreRoom();
   S.rig.pos.set(...SHOTS.home.pos); S.rig.target.set(...SHOTS.home.target); S.rig.fov = SHOTS.home.fov!;
   gsap.to(veil, { opacity: 0, duration: D(1.2), delay: 0.2 });
-  shot(SHOTS.vat, 6, "power2.inOut");
-  gsap.to(S.vat.amount, { value: 1, duration: D(3), delay: D(1.8) });
-  gsap.to(S.fx.amounts.vat, { value: 0.85, duration: D(3), delay: D(2) });
-  scene().background = new THREE.Color(0x010405);
+  await show(`${label("Putnam, 1981")}<h2>${esc(C.lab.scan)}</h2>`, {}, "hud");
+  await wait(1.6);
+  // the scan: a line sweeps down the room and leaves a simulation behind it
+  sound.whoosh(2.6, { up: false, gain: 0.3 }); sound.setVat(0.6);
+  gsap.to(S.fx.amounts.scan, { value: 1, duration: D(2.6), ease: "power1.inOut" });
+  for (let i = 0; i < 6; i++) setTimeout(() => { S.fx.amounts.glitch.value = 0.6 + Math.random() * 0.4; gsap.to(S.fx.amounts.glitch, { value: 0, duration: 0.25 }); sound.sfx(`glitch_00${1 + (i % 4)}` as Sfx, { volume: 0.35 }); }, D(1.2 + i * 0.35) * 1000);
+  await wait(3.2);
+  S.fx.amounts.glitch.value = 1;
+  await gsap.to(veil, { opacity: 1, duration: D(0.35) }).then();
+  // cut to the lab
+  S.fx.amounts.scan.value = 0; S.fx.amounts.glitch.value = 0;
+  S.vat.lab.visible = true; S.vat.amount.value = 0;
+  scene().background = new THREE.Color(0x010304);
+  S.rig.pos.set(...SHOTS.vatBrain.pos); S.rig.target.set(...SHOTS.vatBrain.target); S.rig.fov = SHOTS.vatBrain.fov!;
+  gsap.to(veil, { opacity: 0, duration: D(1.6), delay: 0.2 });
+  sound.setFire(0.25); sound.setVat(1); sound.swell(98, 6, [1, 1.5, 2.25]);
+  const bubbles = setInterval(() => { if (S.vat.lab.visible) { if (Math.random() < 0.5) sound.bubble(); } else clearInterval(bubbles); }, 260);
+  gsap.to(S.vat.amount, { value: 1, duration: D(2.5), delay: D(3) });
+  shot(SHOTS.vat, 7, "power2.inOut");
 
+  const L = C.lab;
+  const sig = { fire: true, day: false, rain: false };
+  const tried = new Set<string>();
+  const btn = (k: keyof typeof L.signals, on = false) => `<button class="sig" data-act="x:${k}"><span class="led"></span><span>${esc(L.signals[k][on ? 1 : 0])}</span></button>`;
+  await show(
+    `${label("Putnam, 1981")}<h2>${esc(L.head)}</h2>${para(L.body)}
+     <h3>${esc(L.signalsHead)}</h3><div class="sigs">${btn("fire")}${btn("day")}${btn("rain")}${btn("pain")}</div>`,
+    {
+      x: (el) => {
+        const k = el.dataset.act!.split(":")[1] as keyof typeof L.signals;
+        tried.add(k);
+        shot(SHOTS.vatHolo, 1.6);
+        sound.sfx("switch_003", { volume: 0.5 });
+        const tl = S.vat.signal();
+        el.classList.add("sent"); setTimeout(() => el.classList.remove("sent"), 900);
+        tl.add(() => {
+          if (k === "fire") { sig.fire = !sig.fire; tweenFire(sig.fire ? 1 : 0, 1.6); }
+          if (k === "day") { sig.day = !sig.day; S.room.state.daylight = sig.day ? 1 : 0; }
+          if (k === "rain") { sig.rain = !sig.rain; gsap.to(S.vat.holoMat.uniforms.uRain, { value: sig.rain ? 1 : 0, duration: 1.2 }); }
+          if (k === "pain") { S.vat.pain(); sound.sfx("error_004", { volume: 0.4, rate: 0.8 }); gsap.fromTo(pain, { opacity: 0.6 }, { opacity: 0, duration: 1.4 }); }
+          if (k !== "pain") el.querySelector("span:last-child")!.textContent = L.signals[k][(k === "fire" ? !sig.fire : k === "day" ? sig.day : sig.rain) ? 1 : 0];
+          sound.sfx("glass_001", { volume: 0.3, rate: 1.4 });
+        });
+        if (tried.size === 2) append(`${para(L.signalsNote)}${para(L.twist, "dim")}${cta(L.puzzle, "puzzle")}`, { puzzle: vatPuzzle });
+      },
+    },
+    "hud",
+  );
+}
+
+async function vatPuzzle() {
+  shot(SHOTS.vatClose, 3);
+  // put the room back the way it was
+  S.room.state.daylight = 0; if (S.room.state.fire < 1) tweenFire(1, 1); gsap.to(S.vat.holoMat.uniforms.uRain, { value: 0, duration: 1 });
   const answers: (boolean | undefined)[] = [undefined, undefined, undefined];
   const claims = C.vat.claims.map((c, i) =>
     `<li><p><span class="n">${i + 1}</span>${esc(c)}</p><div class="tf" role="group" aria-label="Claim ${i + 1}">
       <button class="seg" data-act="t:${i}:1" aria-pressed="false">${C.vat.agree}</button><button class="seg" data-act="t:${i}:0" aria-pressed="false">${C.vat.disagree}</button></div></li>`).join("");
   await show(
-    `${label("V \u00b7 Putnam, 1981")}<h2>${esc(C.vat.head)}</h2>${para(C.vat.body)}
-     <ol class="claims">${claims}</ol>
-     <div class="row"><button class="cta" data-act="check" disabled><span>${esc(C.vatExtra.check)}</span></button>
-     <button class="quiet" data-act="ctx">${esc(C.vatExtra.orElse)} ${esc(C.vat.context)}</button></div>`,
+    `${label("The puzzle")}<h2>${esc(C.lab.puzzle)}</h2><ol class="claims">${claims}</ol>
+     <div class="row"><button class="cta" data-act="check" disabled><span>${esc(C.vatExtra.check)}</span></button></div>`,
     {
       t: (el) => {
         const [, i, v] = el.dataset.act!.split(":");
         answers[+i] = v === "1";
+        sound.sfx("toggle_002", { volume: 0.35 });
         el.parentElement!.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === el)));
         story.querySelector<HTMLButtonElement>("[data-act=check]")!.disabled = answers.some((a) => a === undefined);
       },
       check: () => {
-        disable(".seg, [data-act=check], [data-act=ctx]");
+        disable(".seg, [data-act=check]");
+        st.claims = answers as boolean[];
         const falses = answers.flatMap((a, i) => (a ? [] : [i]));
-        if (falses.length === 1) return stanceFrom(falses[0], C.vat.fine);
-        const lead = falses.length === 0 ? `${para(C.vat.clash)}<h3>${esc(C.vatExtra.pickOne)}</h3>` : para(C.vatExtra.many);
-        const opts = falses.length === 0 ? [0, 1, 2] : falses;
-        // the clash: the tank flickers
-        gsap.fromTo(S.fx.amounts.vat, { value: 1.6 }, { value: 0.85, duration: D(1.2), ease: "steps(6)" });
-        append(`${lead}${choices(opts.map((i) => ({ text: `${C.vatExtra.giveUp} ${i + 1}: ${C.vat.claims[i]}`, act: "u:" + i })))}`,
-          { u: (b) => { disable("[data-act^='u:']"); stanceFrom(+b.dataset.act!.split(":")[1]); } });
+        S.fx.amounts.glitch.value = 1; gsap.to(S.fx.amounts.glitch, { value: 0, duration: D(1.2), ease: "steps(6)" });
+        sound.sfx("glitch_001", { volume: 0.4 }); S.vat.signal(new THREE.Color(2, 2, 2));
+        const lead = falses.length === 0 ? C.vat.clash : falses.length === 1 ? C.vat.fine.replace("Here's who else gave up the same one.", "Below, see who else took the same way out.") : C.vatExtra.many;
+        append(`${para(lead)}${cta(C.lab.next, "next")}`, { next: repliesIntro });
       },
-      ctx: () => { disable(".seg, [data-act=check], [data-act=ctx]"); stance("context"); },
     },
     "hud",
   );
 }
 const scene = () => S.scene;
 
-function stanceFrom(claim: number, lead?: string) { stance(claim === 0 ? "skeptic" : claim === 1 ? "moore" : "closure", lead); }
-function stance(s: C.Stance, lead?: string) {
-  st.stance = s;
-  const x = C.stances[s];
-  shot(SHOTS.vatClose, 3);
-  append(`${lead ? para(lead) : ""}<h3 class="big">${esc(x.name)}</h3>${label(x.who)}${para(x.says)}<h3>The catch</h3>${para(C.stanceProblem[s])}${cta("See your result", "res")}`, { res: resultPage });
+// ====================================================================== VI. three ways out: try each reply
+
+async function repliesIntro() {
+  chapter(5, "space");
+  await toSpace();
+  S.vat.lab.visible = false; S.vat.amount.value = 0; sound.setVat(0);
+  scene().background = new THREE.Color(0x020203);
+  frameChain();
+  const R = C.replies, M = R.moore;
+  await show(
+    `${label("Three ways out")}<h2>${esc(R.head)}</h2>${para(R.intro)}
+     <section class="reply"><p class="label">${esc(M.who)}</p><h3>${esc(M.head)}</h3>${para(M.body)}
+       <div class="moore"><svg class="hands" viewBox="0 0 200 120" aria-hidden="true">${handPath(40)}${handPath(130)}</svg>
+       <button class="check hold" id="raise"><span class="dot"></span>${esc(M.hold)}</button></div>
+       <ol class="proof" id="proof"></ol></section>`,
+  );
+  let raised = 0;
+  const raise = $("#raise"), proof = $("#proof");
+  const drawHand = (i: number) => {
+    const p = story.querySelectorAll<SVGPathElement>("svg.hands path")[i];
+    const len = p.getTotalLength();
+    p.style.opacity = "1";
+    gsap.fromTo(p, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: D(1.2), ease: "power2.out" });
+  };
+  holdButton(raise, 900, () => {
+    drawHand(raised); sound.sfx("glass_001", { volume: 0.35, rate: 0.9 + raised * 0.2 });
+    proof.insertAdjacentHTML("beforeend", `<li>${esc(M.lines[raised])}</li>`);
+    raised++;
+    if (raised < 2) return;
+    (raise as HTMLButtonElement).disabled = true; raise.classList.add("done");
+    setTimeout(() => {
+      proof.insertAdjacentHTML("beforeend", `<li>${esc(M.lines[2])}</li><li class="concl">${esc(M.lines[3])}</li>`);
+      append(`<h3>${esc(M.ask)}</h3>${choices([{ text: M.yes, act: "m:1" }, { text: M.no, act: "m:0" }])}`, {
+        m: (el) => { st.mooreYes = el.dataset.act === "m:1"; disable("[data-act^='m:']"); append(para(st.mooreYes ? M.afterYes : M.afterNo)); setTimeout(closureReply, 1400); },
+      });
+    }, 700);
+  });
 }
 
-// ====================================================================== the result: a card you can keep
+function handPath(x: number) {
+  // a simple open hand, drawn as one line
+  return `<path style="opacity:0" transform="translate(${x} 8)" d="M18 104 C 14 88, 6 72, 6 58 C 6 52, 14 50, 18 58 L 22 66 L 22 20 C 22 13, 32 13, 32 20 L 32 52 L 32 10 C 32 3, 42 3, 42 10 L 42 52 L 42 14 C 42 7, 52 7, 52 14 L 52 54 L 52 24 C 52 17, 62 17, 62 24 L 62 70 C 62 88, 54 98, 50 104"/>`;
+}
+
+function closureReply() {
+  const Q = C.replies.closure;
+  let look = 0;
+  append(
+    `<section class="reply"><p class="label">${esc(Q.who)}</p><h3>${esc(Q.head)}</h3>${para(Q.body)}
+      <div class="apple" id="apple">${appleSvg()}</div><p class="body dim" id="lookline">${esc(Q.looks[0])}</p>
+      <div class="row"><button class="cta" data-act="zoom"><span>${esc(Q.zoom)}</span></button></div></section>`,
+    {
+      zoom: (el) => {
+        look++;
+        gsap.to("#apple svg", { scale: 1 + look * 0.45, duration: D(1), ease: "power3.out" });
+        $("#lookline").textContent = Q.looks[Math.min(look, Q.looks.length - 1)];
+        sound.sfx("maximize_006", { volume: 0.3 });
+        if (look >= 2) {
+          (el as HTMLButtonElement).disabled = true;
+          append(`<h3>${esc(Q.ask)}</h3>${choices([{ text: Q.yes, act: "w:1" }, { text: Q.no, act: "w:0" }])}`, {
+            w: (b) => { st.waxYes = b.dataset.act === "w:1"; disable("[data-act^='w:']"); append(para(st.waxYes ? Q.afterYes : Q.afterNo)); setTimeout(contextReply, 1400); },
+          });
+        }
+      },
+    },
+  );
+}
+
+function appleSvg() {
+  return `<svg viewBox="0 0 200 200" aria-label="An apple">
+    <defs><radialGradient id="ap" cx="38%" cy="35%" r="70%"><stop offset="0" stop-color="#ff7a63"/><stop offset="0.45" stop-color="#c2271c"/><stop offset="1" stop-color="#4a0a07"/></radialGradient>
+    <radialGradient id="hl" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity="0.85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+    <path d="M100 62 C 70 40, 26 52, 28 104 C 30 150, 66 178, 88 172 C 96 170, 104 170, 112 172 C 134 178, 170 150, 172 104 C 174 52, 130 40, 100 62 Z" fill="url(#ap)"/>
+    <ellipse cx="70" cy="86" rx="16" ry="24" fill="url(#hl)" transform="rotate(-25 70 86)"/>
+    <path d="M100 64 C 100 50, 104 38, 112 28" stroke="#4b2e17" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M108 40 C 122 26, 146 28, 152 34 C 140 46, 120 48, 108 40 Z" fill="#3f7a2c"/>
+  </svg>`;
+}
+
+function contextReply() {
+  const X = C.replies.context;
+  append(
+    `<section class="reply"><p class="label">${esc(X.who)}</p><h3>${esc(X.head)}</h3>${para(X.body)}
+      <div class="stakes"><label for="stake" class="label">${esc(X.slider)}</label>
+      <input type="range" id="stake" min="0" max="3" step="1" value="0" />
+      <div class="ticks">${X.stakes.map((s) => `<span>${esc(s)}</span>`).join("")}</div>
+      <p class="verdict" id="verdict" data-level="0">${esc(X.verdicts[0])}</p></div>
+      <div class="row"><button class="quiet" data-act="seminar">${esc(X.seminar)}</button></div></section>`,
+    {
+      seminar: (el) => {
+        (el as HTMLButtonElement).disabled = true;
+        const v = $("#verdict"); v.dataset.level = "4"; v.textContent = X.seminarVerdict;
+        sound.sfx("question_004", { volume: 0.4 });
+        gsap.fromTo(v, { y: 8, opacity: 0 }, { y: 0, opacity: 1, duration: D(0.6) });
+        st.seminar = true;
+        setTimeout(pickWay, 1200);
+      },
+    },
+  );
+  const range = $<HTMLInputElement>("#stake"), v = $("#verdict");
+  range.addEventListener("input", () => {
+    const i = +range.value;
+    v.dataset.level = String(i); v.textContent = X.verdicts[i];
+    st.maxStake = Math.max(st.maxStake ?? 0, i);
+    sound.sfx("tick_004", { volume: 0.3, rate: 0.8 + i * 0.15 });
+    gsap.fromTo(v, { y: 6, opacity: 0.3 }, { y: 0, opacity: 1, duration: D(0.4) });
+  });
+}
+
+function pickWay() {
+  const R = C.replies;
+  append(`<h2 class="pick">${esc(R.pick)}</h2>${choices(R.options.map((o) => ({ text: o.text, act: "p:" + o.stance })))}`, {
+    p: (el) => { disable("[data-act^='p:']"); stance(el.dataset.act!.split(":")[1] as C.Stance); },
+  });
+}
+
+function stance(s: C.Stance) {
+  st.stance = s;
+  const x = C.stances[s];
+  sound.swell(131, 5, [1, 1.25, 1.5]); sound.sfx("confirmation_004", { volume: 0.4 });
+  append(`<h3 class="big">${esc(x.name)}</h3>${label(x.who)}${para(x.says)}<h3>The catch</h3>${para(C.stanceProblem[s])}${cta("See your result", "res")}`, { res: resultPage });
+}
+
+// ====================================================================== the result: a breakdown you can keep
 
 function tensions(): string[] {
   const t: string[] = [], T = C.tensions;
@@ -563,59 +862,39 @@ function tensions(): string[] {
   if (st.ending === "regress" && st.stance === "moore") t.push(T.regressMoore);
   if (st.ending === "circle" && st.stance === "moore") t.push(T.circleMoore);
   if (st.dreamRight === false && st.sureAwake === true) t.push(T.wrongSure);
+  if (st.mooreYes && st.stance === "skeptic") t.push(T.mooreSkeptic);
+  if (st.waxYes === false && st.stance === "moore") t.push(T.waxMoore);
+  if (st.claims && st.claims.every(Boolean)) t.push(T.allThree);
   return t;
 }
 
 async function resultPage() {
-  chapter(5, "space");
-  await toSpace();
-  const R = S.room;
-  S.vat.group.visible = false; S.vat.amount.value = 0; S.fx.amounts.vat.value = 0; sound.setVat(0);
-  R.cutaway.forEach((o) => (o.visible = true));
-  R.sky.position.z = -4.8; R.sky.scale.setScalar(1);
-  scene().background = new THREE.Color(0x020203);
-  // your constellation, seen from further out
+  chapter(6, "space");
   frameChain();
-  gsap.to(SP.rig, { dist: SP.rig.dist + 6, duration: D(10), ease: "power1.out" });
-
+  gsap.to(SP.rig, { dist: SP.rig.dist + 4, duration: D(10), ease: "power1.out" });
   const x = C.stances[st.stance!], E = C.endings[st.ending!];
-  const gave = st.stance === "context" ? "You said it depends on who's asking." : `You gave up claim ${st.stance === "skeptic" ? 1 : st.stance === "moore" ? 2 : 3}.`;
-  const rows: [string, string][] = [
-    [C.result.started, C.beliefs[st.belief!]], [C.result.chainEnd, `${E.name} (${E.camp})`],
-    [C.result.dreamGuess, st.dreamRight ? "You spotted the dream." : "The dream fooled you."],
-    [C.result.dreamSure, st.sureAwake ? "Yes" : "No"], [C.result.vatGave, gave],
-  ];
   const t = tensions();
+  await show(`${label(C.result.head)}<h1 class="title stance"><span>${esc(x.name)}</span></h1>${label(x.who)}<p class="body dim">Making your breakdown\u2026</p>`, {}, "wide");
+  await wait(1.2);
+  const url = await makeCard({
+    stance: x.name, who: x.who, says: x.says,
+    belief: C.beliefs[st.belief!], chain: st.chain, ending: E.name, camp: E.camp,
+    nodes: chainNodes.map((n) => SP.project(n.pos)), view: { w: innerWidth, h: innerHeight },
+    dream: st.dreamRight ? "Spotted the dream" : "Fooled by the dream", sure: st.sureAwake ? "Sure I'm awake" : "Not sure I'm awake",
+    math: st.mathTyped ?? "5", mooreYes: !!st.mooreYes, waxYes: !!st.waxYes, tensions: t,
+    sky: SP.snapshot(),
+  });
   await show(
     `${label(C.result.head)}<h1 class="title stance"><span>${esc(x.name)}</span></h1>${label(x.who)}
-     <dl class="path">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+     <img class="card" src="${url}" alt="Your breakdown: ${esc(x.name)}, ${esc(E.name)}, ${esc(C.card.score(t.length))}." />
      <h3>${esc(C.tensions.head)}</h3>${t.length ? `<ul class="tensions">${t.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : para(C.tensions.none)}
-     <div class="row"><button class="cta" data-act="card"><span>Save your card</span></button><button class="quiet" data-act="again">${esc(C.result.again)}</button></div>
+     <div class="row"><a class="cta" download="how-do-you-know.png" href="${url}"><span>Save your breakdown</span></a><button class="quiet" data-act="again">${esc(C.result.again)}</button></div>
      <details class="sources"><summary>${esc(C.result.sources)}</summary><ul>${C.sources.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
-     <p class="dim">The sky is NASA's Deep Star Map (NASA Goddard Scientific Visualization Studio, Gaia DR2: ESA/Gaia/DPAC). The room is built from CC0 models and textures from Poly Haven. The sound is made in code.</p></details>`,
-    { again: () => location.reload(), card: () => saveCard(x.name, x.who, rows, t) },
+     <p class="dim">The sky is NASA's Deep Star Map (NASA Goddard Scientific Visualization Studio, Gaia DR2: ESA/Gaia/DPAC). The room is built from CC0 models and textures from Poly Haven. Interface sounds by Kenney (CC0).</p></details>`,
+    { again: () => location.reload() },
     "wide",
   );
-}
-
-async function saveCard(name: string, who: string, rows: [string, string][], t: string[]) {
-  const shotUrl = SP.snapshot();
-  const img = new Image(); img.src = shotUrl; await img.decode();
-  await document.fonts.ready;
-  const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
-  const x = c.getContext("2d")!;
-  const s = Math.max(W / img.width, H / img.height);
-  x.drawImage(img, (W - img.width * s) / 2, (H - img.height * s) / 2, img.width * s, img.height * s);
-  const g = x.createLinearGradient(0, H * 0.25, 0, H); g.addColorStop(0, "rgba(6,4,3,0)"); g.addColorStop(0.55, "rgba(6,4,3,0.88)"); g.addColorStop(1, "rgba(6,4,3,0.97)");
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.fillStyle = "rgba(244,247,255,0.7)"; x.font = "700 26px 'Atkinson Hyperlegible'"; x.fillText("How do you know?  My result", 72, 640);
-  x.fillStyle = "#f4f7ff"; x.font = "400 120px 'Tilt Warp'"; x.fillText(name, 66, 770);
-  x.fillStyle = "rgba(244,247,255,0.65)"; x.font = "400 30px 'Atkinson Hyperlegible'"; x.fillText(who, 72, 825);
-  let y = 900;
-  x.font = "400 28px 'Atkinson Hyperlegible'";
-  for (const [k, v] of rows) { x.fillStyle = "rgba(244,247,255,0.5)"; x.fillText(k, 72, y); x.fillStyle = "#f4f7ff"; x.fillText(v, 420, y); y += 50; }
-  if (t.length) { x.fillStyle = "#ffd89a"; x.font = "400 32px 'Tilt Warp'"; x.fillText(`${t.length} place${t.length > 1 ? "s" : ""} where my answers pull apart.`, 72, y + 40); }
-  const a = document.createElement("a"); a.download = "how-do-you-know.png"; a.href = c.toDataURL("image/png"); a.click();
+  sound.sfx("confirmation_004", { volume: 0.4 });
 }
 
 // ====================================================================== sound toggle, boot
@@ -640,11 +919,10 @@ async function boot() {
   gsap.to("#loader", { opacity: 0, duration: D(1.2), onComplete: () => $("#loader").remove() });
   gsap.to(veil, { opacity: 0, duration: D(2.5), delay: 0.3 });
   intro();
-  // Descartes' room loads quietly in the background while you're out among the stars
   canvas.style.visibility = "hidden";
   S = await buildStage(canvas, () => {});
   S.pause(true);
   roomLoaded();
-  if (import.meta.env.DEV) Object.assign(window, { __S: S, __SP: SP, __SHOTS: SHOTS });
+  if (import.meta.env.DEV) Object.assign(window, { __S: S, __SP: SP, __SHOTS: SHOTS, __st: () => st });
 }
 boot();
