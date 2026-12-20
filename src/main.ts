@@ -58,12 +58,7 @@ story.addEventListener("click", (e) => {
   if (!el || (el as HTMLButtonElement).disabled) return;
   const act = el.dataset.act!;
   const key = Object.keys(handlers).find((k) => act === k || act.startsWith(k + ":"));
-  if (key) { sound.sfx(el.classList.contains("cta") ? "confirmation_004" : "select_005", { volume: 0.4 }); handlers[key](el); }
-});
-let lastHover: Element | null = null;
-story.addEventListener("pointerover", (e) => {
-  const b = (e.target as HTMLElement).closest("button:not(:disabled)");
-  if (b && b !== lastHover) { lastHover = b; sound.sfx("tick_004", { volume: 0.12 }); }
+  if (key) handlers[key](el);
 });
 // number keys pick choices
 window.addEventListener("keydown", (e) => {
@@ -182,7 +177,7 @@ function hotspots(on: boolean) {
   hotOn = on;
   hot.innerHTML = on ? (Object.keys(PICK) as C.Belief[]).map((b) => `<button class="spot" data-b="${b}" aria-label="${esc(C.beliefs[b])}"></button>`).join("") : "";
   hot.querySelectorAll<HTMLButtonElement>(".spot").forEach((el) => {
-    el.addEventListener("click", () => { sound.sfx("glass_004", { volume: 0.4 }); choose(el.dataset.b as C.Belief); });
+    el.addEventListener("click", () => { choose(el.dataset.b as C.Belief); });
     el.addEventListener("pointerenter", () => { const n = pickStars[el.dataset.b as C.Belief]; if (n) gsap.to(n.text, { fillOpacity: 1, duration: 0.2 }); });
   });
 }
@@ -258,7 +253,7 @@ function launch(el: HTMLElement, text: string) {
   chainNodes.push(n);
   frameChain();
   sound.whoosh(2.3, { up: true, gain: 0.35 });
-  setTimeout(() => sound.sfx("glass_001", { volume: 0.4, rate: 0.75 + chainNodes.length * 0.07, vary: 0 }), D(2.15) * 1000);
+  setTimeout(() => sound.sfx("glass_001", { volume: 0.14, rate: 0.6 + chainNodes.length * 0.05, vary: 0 }), D(2.15) * 1000);
   return SP.rise(n, prev, D(2.4));
 }
 
@@ -468,7 +463,7 @@ async function checks(dreaming: boolean) {
       sound.whoosh(1.4, { up: false, gain: 0.35 });
     } else {
       gsap.fromTo(pain, { opacity: 0.85 }, { opacity: 0, duration: D(1.2), ease: "power2.out" });
-      sound.sfx("error_004", { volume: 0.35 });
+      sound.whoosh(0.5, { up: false, gain: 0.25 });
     }
     out.innerHTML = para(dreaming ? K.pinch.dream : K.pinch.awake);
     mark("pinch");
@@ -616,13 +611,63 @@ async function doubt(i: number) {
   }
 }
 
+/**
+ * "I think." Played like a film: the story steps aside, black bars come in, the last light becomes a star,
+ * and the camera pulls back past your constellation, past the whole sky, until the galaxy is a speck of light
+ * and the music builds. Then everything cuts to silence, and one line is left.
+ */
 async function cogito() {
-  document.body.dataset.theme = "void";
+  const C2 = C.cinema;
+  document.body.classList.add("cinema");
+  gsap.to([story, ".top", "#scrim"], { opacity: 0, duration: D(1.2) });
+  await wait(1.2);
+  const cut = sound.cinematic(20);
+  // into space, at the light, so close it fills nothing but the middle of the screen
+  await gsap.to(veil, { opacity: 1, duration: D(0.6) }).then();
+  world = "space"; S.pause(true); SP.pause(false);
+  spaceCanvas.style.visibility = "visible"; canvas.style.visibility = "hidden";
+  SP.skyDim.value = 0; SP.starsDim.value = 0; SP.galaxy.amt.value = 0; SP.con.visible = false; SP.sky.visible = true;
+  (SP.you.material as THREE.ShaderMaterial).uniforms.uAmt.value = 1; (SP.you.material as THREE.ShaderMaterial).uniforms.uScale.value = 1;
+  SP.rig.target.set(0, 0, 0); SP.rig.dist = 0.8; SP.rig.pitch = 0.06; SP.rig.drift = 0;
+  gsap.to(veil, { opacity: 0, duration: D(0.8) });
+  const cap = $("#caption");
+  const line = (s: string, at: number, hold = 2.6) => gsap.timeline({ delay: D(at) })
+    .call(() => { cap.textContent = s; })
+    .fromTo(cap, { opacity: 0, y: 10, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: D(1.0), ease: "power2.out" })
+    .to(cap, { opacity: 0, filter: "blur(6px)", duration: D(0.8) }, `+=${hold}`);
+  const center = SP.galaxy.center;
+  const tl = gsap.timeline();
+  tl.to(SP.rig, { dist: 7, duration: D(5), ease: "power2.in" }, 0);
+  tl.to(SP.starsDim, { value: 1, duration: D(4) }, 1.5);
+  tl.to(SP.rig, { dist: 140, duration: D(6), ease: "power2.inOut" }, 5);
+  tl.add(() => { SP.con.visible = true; }, 5.5);
+  tl.to(SP.skyDim, { value: 1, duration: D(4) }, 5);
+  tl.to(SP.rig, { dist: 2800, pitch: 1.12, duration: D(9), ease: "power3.inOut" }, 11);
+  tl.to(SP.rig.target, { x: center.x * 0.8, y: center.y * 0.8, z: center.z * 0.8, duration: D(9), ease: "power3.inOut" }, 11);
+  tl.to([SP.skyDim, SP.starsDim], { value: 0, duration: D(1.5) }, 11);
+  tl.add(() => { SP.sky.visible = false; SP.stars.points.visible = false; }, 12.6);
+  tl.to((SP.you.material as THREE.ShaderMaterial).uniforms.uScale, { value: 0.3, duration: D(8), ease: "power2.inOut" }, 11);
+  tl.to(SP.galaxy.amt, { value: 1, duration: D(5) }, 12);
+  line(C2.lines[0], 1.0); line(C2.lines[1], 5.2); line(C2.lines[2], 9.0); line(C2.lines[3], 13.2, 2.2); line(C2.lines[4], 16.6, 1.6);
+  await wait(20);
+  // the cut: silence and black, then the one thing left
+  cut();
+  veil.style.opacity = "1";
+  await wait(1.1);
+  sound.boom();
   const think = $("#think");
-  think.textContent = C.demonExtra.think;
-  gsap.fromTo(think, { opacity: 0, letterSpacing: "0.3em" }, { opacity: 1, letterSpacing: "0em", duration: D(3), ease: "power2.out" });
-  append(`<h3>${esc(C.demon.left)}</h3>${quote(C.demon.quote2, C.demon.cite2)}${para(C.demonExtra.cogito)}${para(C.demon.next, "dim")}${cta(C.demonExtra.onward, "next")}`,
+  think.innerHTML = `<span>${esc(C2.think)}</span><small>${esc(C2.am)}</small>`;
+  gsap.fromTo(think, { opacity: 0, scale: 1.08 }, { opacity: 1, scale: 1, duration: D(2.2), ease: "power3.out" });
+  gsap.fromTo(think.querySelector("small"), { opacity: 0 }, { opacity: 1, duration: D(2), delay: D(2.4) });
+  await wait(4.5);
+  gsap.to(veil, { opacity: 0, duration: D(4) });
+  gsap.to(SP.rig, { yaw: SP.rig.yaw + 0.6, duration: D(60), ease: "none" });
+  await wait(2.5);
+  gsap.to(think, { opacity: 0, y: -30, duration: D(1.6) });
+  document.body.classList.remove("cinema");
+  await show(`${label("Meditation II")}<h2>${esc(C.demon.left)}</h2>${quote(C.demon.quote2, C.demon.cite2)}${para(C.demonExtra.cogito)}${para(C.demon.next, "dim")}${cta(C.demonExtra.onward, "next")}`,
     { next: vatIntro });
+  gsap.to([story, ".top", "#scrim"], { opacity: 1, duration: D(1.2) });
 }
 
 // ====================================================================== V. the vat: the room was a simulation, fed to a brain in a jar
@@ -640,8 +685,12 @@ function restoreRoom() {
 
 async function vatIntro() {
   chapter(4, "vat");
-  gsap.to($("#think"), { opacity: 0, duration: D(0.8) });
   await gsap.to(veil, { opacity: 1, duration: D(0.9) }).then();
+  // back from the galaxy into the room
+  SP.galaxy.amt.value = 0; SP.sky.visible = true; SP.stars.points.visible = true; SP.skyDim.value = 1; SP.starsDim.value = 1; SP.rig.pitch = 0.12; SP.rig.drift = 1;
+  (SP.you.material as THREE.ShaderMaterial).uniforms.uAmt.value = 0;
+  world = "room"; SP.pause(true); S.pause(false);
+  canvas.style.visibility = "visible"; spaceCanvas.style.visibility = "hidden";
   restoreRoom();
   S.rig.pos.set(...SHOTS.home.pos); S.rig.target.set(...SHOTS.home.target); S.rig.fov = SHOTS.home.fov!;
   gsap.to(veil, { opacity: 0, duration: D(1.2), delay: 0.2 });
@@ -677,16 +726,14 @@ async function vatIntro() {
         const k = el.dataset.act!.split(":")[1] as keyof typeof L.signals;
         tried.add(k);
         shot(SHOTS.vatHolo, 1.6);
-        sound.sfx("switch_003", { volume: 0.5 });
         const tl = S.vat.signal();
         el.classList.add("sent"); setTimeout(() => el.classList.remove("sent"), 900);
         tl.add(() => {
           if (k === "fire") { sig.fire = !sig.fire; tweenFire(sig.fire ? 1 : 0, 1.6); }
           if (k === "day") { sig.day = !sig.day; S.room.state.daylight = sig.day ? 1 : 0; }
           if (k === "rain") { sig.rain = !sig.rain; gsap.to(S.vat.holoMat.uniforms.uRain, { value: sig.rain ? 1 : 0, duration: 1.2 }); }
-          if (k === "pain") { S.vat.pain(); sound.sfx("error_004", { volume: 0.4, rate: 0.8 }); gsap.fromTo(pain, { opacity: 0.6 }, { opacity: 0, duration: 1.4 }); }
+          if (k === "pain") { S.vat.pain(); sound.swell(62, 2.5, [1, 1.06]); gsap.fromTo(pain, { opacity: 0.6 }, { opacity: 0, duration: 1.4 }); }
           if (k !== "pain") el.querySelector("span:last-child")!.textContent = L.signals[k][(k === "fire" ? !sig.fire : k === "day" ? sig.day : sig.rain) ? 1 : 0];
-          sound.sfx("glass_001", { volume: 0.3, rate: 1.4 });
         });
         if (tried.size === 2) append(`${para(L.signalsNote)}${para(L.twist, "dim")}${cta(L.puzzle, "puzzle")}`, { puzzle: vatPuzzle });
       },
@@ -710,7 +757,6 @@ async function vatPuzzle() {
       t: (el) => {
         const [, i, v] = el.dataset.act!.split(":");
         answers[+i] = v === "1";
-        sound.sfx("toggle_002", { volume: 0.35 });
         el.parentElement!.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === el)));
         story.querySelector<HTMLButtonElement>("[data-act=check]")!.disabled = answers.some((a) => a === undefined);
       },
@@ -754,7 +800,7 @@ async function repliesIntro() {
     gsap.fromTo(p, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: D(1.2), ease: "power2.out" });
   };
   holdButton(raise, 900, () => {
-    drawHand(raised); sound.sfx("glass_001", { volume: 0.35, rate: 0.9 + raised * 0.2 });
+    drawHand(raised);
     proof.insertAdjacentHTML("beforeend", `<li>${esc(M.lines[raised])}</li>`);
     raised++;
     if (raised < 2) return;
@@ -785,7 +831,6 @@ function closureReply() {
         look++;
         gsap.to("#apple svg", { scale: 1 + look * 0.45, duration: D(1), ease: "power3.out" });
         $("#lookline").textContent = Q.looks[Math.min(look, Q.looks.length - 1)];
-        sound.sfx("maximize_006", { volume: 0.3 });
         if (look >= 2) {
           (el as HTMLButtonElement).disabled = true;
           append(`<h3>${esc(Q.ask)}</h3>${choices([{ text: Q.yes, act: "w:1" }, { text: Q.no, act: "w:0" }])}`, {
@@ -821,7 +866,6 @@ function contextReply() {
       seminar: (el) => {
         (el as HTMLButtonElement).disabled = true;
         const v = $("#verdict"); v.dataset.level = "4"; v.textContent = X.seminarVerdict;
-        sound.sfx("question_004", { volume: 0.4 });
         gsap.fromTo(v, { y: 8, opacity: 0 }, { y: 0, opacity: 1, duration: D(0.6) });
         st.seminar = true;
         setTimeout(pickWay, 1200);
@@ -833,7 +877,6 @@ function contextReply() {
     const i = +range.value;
     v.dataset.level = String(i); v.textContent = X.verdicts[i];
     st.maxStake = Math.max(st.maxStake ?? 0, i);
-    sound.sfx("tick_004", { volume: 0.3, rate: 0.8 + i * 0.15 });
     gsap.fromTo(v, { y: 6, opacity: 0.3 }, { y: 0, opacity: 1, duration: D(0.4) });
   });
 }
@@ -848,7 +891,7 @@ function pickWay() {
 function stance(s: C.Stance) {
   st.stance = s;
   const x = C.stances[s];
-  sound.swell(131, 5, [1, 1.25, 1.5]); sound.sfx("confirmation_004", { volume: 0.4 });
+  sound.swell(131, 5, [1, 1.25, 1.5]);
   append(`<h3 class="big">${esc(x.name)}</h3>${label(x.who)}${para(x.says)}<h3>The catch</h3>${para(C.stanceProblem[s])}${cta("See your result", "res")}`, { res: resultPage });
 }
 
@@ -894,7 +937,7 @@ async function resultPage() {
     { again: () => location.reload() },
     "wide",
   );
-  sound.sfx("confirmation_004", { volume: 0.4 });
+ 
 }
 
 // ====================================================================== sound toggle, boot
@@ -923,6 +966,6 @@ async function boot() {
   S = await buildStage(canvas, () => {});
   S.pause(true);
   roomLoaded();
-  if (import.meta.env.DEV) Object.assign(window, { __S: S, __SP: SP, __SHOTS: SHOTS, __st: () => st });
+  if (import.meta.env.DEV) Object.assign(window, { __S: S, __SP: SP, __SHOTS: SHOTS, __st: () => st, __cogito: cogito });
 }
 boot();
