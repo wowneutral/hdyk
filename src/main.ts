@@ -1,11 +1,7 @@
-import "@fontsource/cormorant-garamond/300.css";
-import "@fontsource/cormorant-garamond/400.css";
-import "@fontsource/cormorant-garamond/300-italic.css";
-import "@fontsource/cormorant-garamond/400-italic.css";
-import "@fontsource/geist/300.css";
-import "@fontsource/geist/400.css";
-import "@fontsource/geist/500.css";
-import "@fontsource/geist-mono/400.css";
+import "@fontsource/im-fell-english/400.css";
+import "@fontsource/im-fell-english/400-italic.css";
+import "@fontsource/im-fell-english-sc/400.css";
+import "@fontsource-variable/anybody/wdth.css";
 import "./style.css";
 import * as THREE from "three";
 import gsap from "gsap";
@@ -39,6 +35,7 @@ let st: State = { chain: [], dreamLeft: false };
 const CHAPTERS = ["Sure", "Reasons", "Dream", "Demon", "Vat"];
 const ROMAN = ["I", "II", "III", "IV", "V"];
 function chapter(n: number, theme: "ember" | "dream" | "ink" | "vat" = "ember") {
+  if (n !== 1) document.documentElement.style.setProperty("--squeeze", "75");
   rail.innerHTML = CHAPTERS.map((c, i) => `<li class="${i < n ? "done" : ""}"${i === n ? ' aria-current="step"' : ""}><span>${ROMAN[i]}</span>${c}</li>`).join("");
   rail.hidden = n < 0;
   document.body.dataset.theme = theme;
@@ -94,10 +91,11 @@ const disable = (sel: string) => story.querySelectorAll<HTMLButtonElement>(sel).
 
 const label = (s: string) => `<p class="label">${esc(s)}</p>`;
 const para = (s: string, cls = "") => `<p class="body ${cls}">${esc(s)}</p>`;
-const quote = (q: string, cite: string) => `<blockquote><p>${esc(q)}</p><cite>${esc(cite)}</cite></blockquote>`;
+// the big red mark opens the quote, so the text drops its own opening mark
+const quote = (q: string, cite: string) => `<blockquote><p>${esc(q.replace(/^\u201c/, ""))}</p><cite>${esc(cite)}</cite></blockquote>`;
 const choices = (items: { text: string; act: string }[]) =>
-  `<div class="choices">${items.map((c, i) => `<button data-act="${esc(c.act)}"><span class="n">0${i + 1}</span><span class="t">${esc(c.text)}</span></button>`).join("")}</div>`;
-const cta = (text: string, act: string) => `<div class="row"><button class="cta" data-act="${act}"><span>${esc(text)}</span><i aria-hidden="true"></i></button></div>`;
+  `<div class="choices">${items.map((c, i) => `<button data-act="${esc(c.act)}"><span class="n">${["i", "ii", "iii", "iv"][i]}.</span><span class="t">${esc(c.text)}</span></button>`).join("")}</div>`;
+const cta = (text: string, act: string) => `<div class="row"><button class="cta" data-act="${act}"><span>${esc(text)}</span></button></div>`;
 
 // ====================================================================== camera helpers
 
@@ -117,7 +115,7 @@ async function intro() {
   shot(SHOTS.home, 9, "power2.inOut");
   await show(
     `<p class="label">${esc(C.intro.kicker)}</p>
-     <h1 class="title"><span>${esc(C.intro.title[0])}</span><em>${esc(C.intro.title[1])}</em></h1>
+     <h1 class="title"><span>${esc(C.intro.title[0])}</span><span>${esc(C.intro.title[1])}</span></h1>
      ${C.intro.body.map((b) => para(b)).join("")}
      <p class="meta">${esc(C.intro.time)}</p>
      ${cta(C.intro.start, "start")}
@@ -192,6 +190,8 @@ async function ask(step: number) {
   const answers = isFirst ? first[step].a.map((t) => ({ text: t, go: "next" as const })) : C.laterSteps[step - first.length].a;
   // each question pulls the camera a little closer to the fire
   const f = Math.min(1, step / 5);
+  // the skeptic's type squeezes tighter with every question
+  document.documentElement.style.setProperty("--squeeze", String(Math.max(50, 78 - step * 6)));
   shot({ pos: [0.9 - f * 0.3, 1.15 - f * 0.05, 1.7 - f * 0.45], target: [-0.55, 0.85, -1.2], fov: 44 - f * 3 }, 2.2);
   await show(
     `${label(`II \u00b7 Question ${step + 1}`)}${step === 0 ? para(C.chain.intro, "dim") : ""}<h2>${esc(q)}</h2>
@@ -340,7 +340,7 @@ const BURN_ORDER = ["chair", "table", "apple", "rug", "painting", "clock", "bust
 async function demonIntro() {
   chapter(3, "ember");
   shot(SHOTS.demon, 3);
-  const steps = C.demon.steps.map((s, i) => `<li><button class="doubt" data-act="d:${i}" ${i ? "disabled" : ""}><span class="n">0${i + 1}</span><span class="t">${esc(s.button)}</span></button><span class="gone">${esc(s.line)}</span></li>`).join("");
+  const steps = C.demon.steps.map((s, i) => `<li><button class="doubt" data-act="d:${i}" ${i ? "disabled" : ""}><span class="n">${["i", "ii", "iii", "iv"][i]}.</span><span class="t">${esc(s.button)}</span></button><span class="gone">${esc(s.line)}</span></li>`).join("");
   await show(
     `${label("IV \u00b7 Meditation I")}<h2>${esc(C.demon.head)}</h2>${para(C.demon.body)}${quote(C.demon.quote, C.demon.cite)}
      ${para(C.demon.ask, "dim")}<ol class="doubts">${steps}</ol>`,
@@ -432,12 +432,12 @@ async function vatIntro() {
 
   const answers: (boolean | undefined)[] = [undefined, undefined, undefined];
   const claims = C.vat.claims.map((c, i) =>
-    `<li><p><span class="n">0${i + 1}</span>${esc(c)}</p><div class="tf" role="group" aria-label="Claim ${i + 1}">
+    `<li><p><span class="n">${i + 1}</span>${esc(c)}</p><div class="tf" role="group" aria-label="Claim ${i + 1}">
       <button class="seg" data-act="t:${i}:1" aria-pressed="false">${C.vat.agree}</button><button class="seg" data-act="t:${i}:0" aria-pressed="false">${C.vat.disagree}</button></div></li>`).join("");
   await show(
     `${label("V \u00b7 Putnam, 1981")}<h2>${esc(C.vat.head)}</h2>${para(C.vat.body)}
      <ol class="claims">${claims}</ol>
-     <div class="row"><button class="cta" data-act="check" disabled><span>${esc(C.vatExtra.check)}</span><i aria-hidden="true"></i></button>
+     <div class="row"><button class="cta" data-act="check" disabled><span>${esc(C.vatExtra.check)}</span></button>
      <button class="quiet" data-act="ctx">${esc(C.vatExtra.orElse)} ${esc(C.vat.context)}</button></div>`,
     {
       t: (el) => {
@@ -507,10 +507,10 @@ async function resultPage() {
   ];
   const t = tensions();
   await show(
-    `${label(C.result.head)}<h1 class="title stance"><em>${esc(x.name)}</em></h1>${label(x.who)}
+    `${label(C.result.head)}<h1 class="title stance"><span>${esc(x.name)}</span></h1>${label(x.who)}
      <dl class="path">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
      <h3>${esc(C.tensions.head)}</h3>${t.length ? `<ul class="tensions">${t.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : para(C.tensions.none)}
-     <div class="row"><button class="cta" data-act="card"><span>Save your card</span><i aria-hidden="true"></i></button><button class="quiet" data-act="again">${esc(C.result.again)}</button></div>
+     <div class="row"><button class="cta" data-act="card"><span>Save your card</span></button><button class="quiet" data-act="again">${esc(C.result.again)}</button></div>
      <details class="sources"><summary>${esc(C.result.sources)}</summary><ul>${C.sources.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
      <p class="dim">The room is built from CC0 models and textures from Poly Haven. The sound is made in code.</p></details>`,
     { again: () => location.reload(), card: () => saveCard(x.name, x.who, rows, t) },
@@ -528,13 +528,13 @@ async function saveCard(name: string, who: string, rows: [string, string][], t: 
   x.drawImage(img, (W - img.width * s) / 2, (H - img.height * s) / 2, img.width * s, img.height * s);
   const g = x.createLinearGradient(0, H * 0.25, 0, H); g.addColorStop(0, "rgba(6,4,3,0)"); g.addColorStop(0.55, "rgba(6,4,3,0.88)"); g.addColorStop(1, "rgba(6,4,3,0.97)");
   x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.fillStyle = "#e48a4c"; x.font = "400 22px 'Geist Mono'"; x.fillText("HOW DO YOU KNOW?  \u00b7  MY RESULT", 72, 640);
-  x.fillStyle = "#f3e9d8"; x.font = "italic 300 128px 'Cormorant Garamond'"; x.fillText(name, 66, 770);
-  x.fillStyle = "rgba(243,233,216,0.6)"; x.font = "400 24px 'Geist Mono'"; x.fillText(who.toUpperCase(), 72, 820);
+  x.fillStyle = "#e0533a"; x.font = "400 30px 'IM Fell English SC'"; x.fillText("How do you know? \u00b7 my result", 72, 640);
+  x.fillStyle = "#efe6d2"; x.font = "800 150px 'Anybody Variable'"; x.fillText(name.toUpperCase(), 66, 780);
+  x.fillStyle = "rgba(239,230,210,0.65)"; x.font = "italic 400 34px 'IM Fell English'"; x.fillText(who, 72, 830);
   let y = 900;
-  x.font = "300 30px Geist";
+  x.font = "400 30px 'IM Fell English'";
   for (const [k, v] of rows) { x.fillStyle = "rgba(243,233,216,0.5)"; x.fillText(k, 72, y); x.fillStyle = "#f3e9d8"; x.fillText(v, 420, y); y += 52; }
-  if (t.length) { x.fillStyle = "#e48a4c"; x.font = "italic 400 34px 'Cormorant Garamond'"; x.fillText(`${t.length} place${t.length > 1 ? "s" : ""} where my answers pull apart.`, 72, y + 40); }
+  if (t.length) { x.fillStyle = "#e0533a"; x.font = "italic 400 34px 'IM Fell English'"; x.fillText(`${t.length} place${t.length > 1 ? "s" : ""} where my answers pull apart.`, 72, y + 40); }
   const a = document.createElement("a"); a.download = "how-do-you-know.png"; a.href = c.toDataURL("image/png"); a.click();
 }
 
