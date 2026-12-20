@@ -218,6 +218,9 @@ export const tensions = {
   regressMoore: "You said the chain of reasons never ends, but you're confident you have hands. If no reason is ever final, what makes that one safe?",
   circleMoore: "Your reasons leaned on each other in a circle, but Moore's hands lean on nothing at all. Those are two different kinds of answer.",
   wrongSure: "You picked the wrong room as the dream, and then said you're sure you're not dreaming now.",
+  mooreSkeptic: "You said Moore's hands answer the skeptic, then took the skeptic's way out anyway.",
+  waxMoore: "You couldn't rule out a perfect wax apple, yet you say you can rule out being a brain in a vat.",
+  allThree: "You marked all three vat claims true, but they can't all be true together.",
 };
 
 export const result = {
@@ -243,3 +246,97 @@ export const sources = [
   "Keith DeRose, \u201cSolving the Skeptical Problem\u201d (1995)",
   "David Lewis, \u201cElusive Knowledge\u201d (1996)",
 ];
+
+// ---------------------------------------------------------------- added chapters
+
+export const checks = {
+  head: "Test it",
+  intro: "People who practise lucid dreaming use reality checks: small tests that tend to come out wrong in a dream. Try three of them while you're awake.",
+  clock: { button: "Look at the clock", awake: "The second hand moves once a second, the way it should.", dream: "The hands are spinning. You can't read the time." },
+  page: { button: "Read the page twice", awake: "The same words both times.", dream: "The words changed between readings." },
+  pinch: { button: "Pinch yourself (press and hold)", awake: "Ouch. Still here.", dream: "It feels like a pinch. You don't wake up." },
+  awakeDone: "Everything passed. You seem to be awake.",
+  nowDream: "Now run the same tests inside a dream.",
+  enterDream: "Fall asleep",
+  dreamDone: "The tests caught this dream. But nothing says a dream has to fail them. A good enough dream could pass every test you can think of.",
+  next: "So try a harder test",
+};
+
+export const math = {
+  ask: "Quick. What is two plus three?",
+  submit: "Answer",
+  after: (typed: string, shown: string) => `You typed ${typed}. The screen says ${shown}. Which one is right? The demon could have changed the screen, or your memory of what you typed.`,
+  note: "That is the scary part of the demon. It doesn't only fake the world around you. It could fake your reasoning too.",
+};
+
+export const lab = {
+  scan: "Hold on. Something is wrong with the room.",
+  head: "The vat",
+  body: "This is the modern version, made famous by Hilary Putnam in 1981. Your brain is in a jar of fluid, and a computer sends it exactly the signals your eyes, ears and skin would send. The room floating above it is what the brain is experiencing.",
+  signalsHead: "You're the scientist. Send it a signal.",
+  signals: { fire: ["Put the fire out", "Light the fire"], day: ["Make it daytime", "Make it night"], rain: ["Make it rain", "Stop the rain"], pain: ["A pain in the hand", "A pain in the hand"] },
+  signalsNote: "From the inside, each of those would feel completely real. The brain has nothing else to check them against.",
+  twist: "Putnam himself argued the story undercuts itself: a brain that had only ever lived in a vat couldn't even think about real vats and real brains, so it couldn't truly say \u201cI am a brain in a vat.\u201d Not everyone agrees.",
+  puzzle: "Now the puzzle. Mark each claim true or false.",
+  next: "Next: three ways out",
+};
+
+export const replies = {
+  head: "Three ways out",
+  intro: "One of the three claims has to go. Philosophers have tried dropping each one. Try them yourself.",
+  moore: {
+    head: "Keep your hands",
+    who: "G. E. Moore, 1939",
+    body: "In a lecture in 1939, Moore held up his hands and offered this as a proof that the outside world exists.",
+    hold: "Press and hold to raise a hand",
+    lines: ["Here is one hand.", "And here is another.", "So at least two human hands exist.", "So there are things outside my mind."],
+    ask: "Does that answer the skeptic?",
+    yes: "Yes. I'm surer of my hands than of any clever argument.",
+    no: "No. He just ignored the question.",
+    afterYes: "That is Moore's move. \u201cHere is a hand\u201d is more certain than any step in the skeptic's argument, so if something has to give, it's the argument.",
+    afterNo: "Plenty of philosophers agree. The skeptic asked how he knew, and Moore answered by insisting that he did.",
+  },
+  closure: {
+    head: "Drop the link",
+    who: "Fred Dretske, 1970",
+    body: "Dretske's example was a zebra at the zoo that might be a cleverly painted mule. Here is Descartes's version: the apple on his table.",
+    zoom: "Look closer",
+    looks: ["It looks like an apple.", "Red, a little shine, a stalk.", "Even close up, it looks exactly like an apple."],
+    ask: "You know it's an apple. Do you know it isn't a perfect wax copy?",
+    yes: "Yes",
+    no: "No, I couldn't tell",
+    afterNo: "Then you know it's an apple without knowing it isn't wax. Dretske says that's fine: you can know something without ruling out every far-fetched alternative.",
+    afterYes: "How? A perfect copy would look exactly the same. Dretske's point is that you can still know it's an apple without ruling that out.",
+  },
+  context: {
+    head: "It depends on the stakes",
+    who: "Keith DeRose, 1992",
+    body: "It's Friday afternoon. You were at the bank two Saturdays ago and it was open. Do you know it will be open tomorrow?",
+    slider: "What's riding on it?",
+    stakes: ["Nothing much", "A small late fee", "This month's rent", "Your house"],
+    verdicts: ["Yes, you know.", "Probably. You know.", "Hmm. You'd better check.", "No. You don't know until you check."],
+    seminar: "Now you're in a philosophy class, and someone asks about brains in vats.",
+    seminarVerdict: "With the bar that high, you don't know much at all. Back outside, the bar drops and you know you have hands again.",
+  },
+  pick: "Which way out do you take?",
+  options: [
+    { stance: "skeptic", text: "Drop claim 1. I don't really know I have hands." },
+    { stance: "moore", text: "Drop claim 2. I do know I'm not a brain in a vat." },
+    { stance: "closure", text: "Drop claim 3. Knowing I have hands doesn't mean ruling out vats." },
+    { stance: "context", text: "None of them is simply true or false. It depends on the standard." },
+  ] as { stance: Stance; text: string }[],
+};
+
+export const tryEndings = {
+  head: "Try the other endings",
+  note: "Tap an ending to see it happen to your constellation.",
+};
+
+export const card = {
+  title: "How do you know?",
+  path: "Your path",
+  constellation: "Your constellation",
+  consistency: "Consistency",
+  score: (n: number) => n === 0 ? "No contradictions found" : `${n} place${n > 1 ? "s" : ""} where your answers pull apart`,
+  by: "An explorable by Armaan Seth",
+};
