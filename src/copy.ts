@@ -161,20 +161,20 @@ export const stanceProblem: Record<Stance, string> = {
 
 export const intro = {
   kicker: "An explorable about skepticism",
-  title: ["How do", "you know?"],
+  title: ["How do you", "know?"],
   by: "By Armaan Seth",
   body: [
     "Skepticism is the worry that you know much less than you think. Nobody has settled it in two thousand years.",
-    "Pick something you're sure of. I'll keep asking how you know it. Then three famous thought experiments will try to take it from you.",
+    "Pick one thing you're sure of. I'll keep asking how you know it, and every answer you give goes up into the sky as a star. Then three famous thought experiments will try to take the whole sky away.",
   ],
-  time: "About ten minutes \u00b7 Sound on helps",
+  time: "About ten minutes. Sound on helps.",
   start: "Begin",
   loading: "Lighting the fire",
 };
 
 export const pick = {
   head: "Pick one thing you're completely sure of.",
-  note: "Click it in the room, or pick from the list.",
+  note: "Click a star, or pick from the list.",
   where: { hands: "the paper in his hands", awake: "the chair by the fire", sun: "the moon outside", math: "the clock" } as Record<Belief, string>,
 };
 
