@@ -161,19 +161,21 @@ export const stanceProblem: Record<Stance, string> = {
 
 export const intro = {
   kicker: "An explorable about skepticism",
-  title: "How do you know?",
+  title: ["How do you", "know?"],
   by: "By Armaan Seth",
   body: [
-    "Skepticism is the worry that you know much less than you think. It is one of the oldest problems in philosophy, and nobody has settled it.",
-    "Here's how this works. You pick something you're sure of. I keep asking how you know it. Then three famous thought experiments try to take it away from you, and at the end you find out which kind of skeptic you are.",
+    "Skepticism is the worry that you know much less than you think. Nobody has settled it in two thousand years.",
+    "Pick something you're sure of. I'll keep asking how you know it. Then three famous thought experiments will try to take it from you.",
   ],
-  time: "About ten minutes. No right answers.",
+  time: "About ten minutes \u00b7 Sound on helps",
   start: "Begin",
+  loading: "Lighting the fire",
 };
 
 export const pick = {
   head: "Pick one thing you're completely sure of.",
-  note: "The room on the screen is a study at night, like the one Descartes describes. Keep an eye on it.",
+  note: "Click it in the room, or pick from the list.",
+  where: { hands: "the paper in his hands", awake: "the chair by the fire", sun: "the moon outside", math: "the clock" } as Record<Belief, string>,
 };
 
 export const chain = {
@@ -193,6 +195,7 @@ export const dreamExtra = {
 };
 
 export const demonExtra = {
+  think: "I think.",
   cogito: "This is the famous cogito. Descartes later put it in Latin: cogito, ergo sum, I think, therefore I am. Doubting is a kind of thinking, so the doubting itself proves someone is there to do it.",
   onward: "Next: the vat",
 };
