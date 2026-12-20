@@ -5,9 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>How do you know?</title>
     <meta name="description" content="An interactive walk through philosophical skepticism: the trilemma, Descartes's dream and demon, and the brain in a vat." />
-    <meta name="theme-color" content="#050403" />
+    <meta name="theme-color" content="#000000" />
   </head>
-  <body data-theme="ember">
+  <body data-theme="space">
+    <canvas id="space" aria-hidden="true"></canvas>
     <canvas id="gl" aria-hidden="true"></canvas>
     <div id="divider" tabindex="0" role="slider" aria-label="Divider between the two rooms" aria-valuemin="0" aria-valuemax="100"><span></span></div>
     <div id="hot"></div>
@@ -24,8 +25,8 @@
 
     <div id="veil" aria-hidden="true"></div>
     <div id="loader" role="status">
-      <p class="label">Lighting the fire</p>
-      <p id="pct">00</p>
+      <p id="pct"></p>
+      <p class="label">Looking up</p>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
