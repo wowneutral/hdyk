@@ -29,9 +29,10 @@ export const SHOTS = {
 
 export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: number) => void) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false, depth: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;   // nothing that casts a shadow moves, so draw the shadows once
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
@@ -88,7 +89,7 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
   const tmp = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
   const listeners: ((t: number) => void)[] = [];
 
-  renderer.setAnimationLoop(() => {
+  const frame = () => {
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
     room.update(t, dt);
@@ -120,10 +121,12 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
     slow = dt > 0.034 ? slow + dt : Math.max(0, slow - dt * 0.5);
     if (slow > 2.5 && dprStep < 2) {
       dprStep++; slow = 0;
-      renderer.setPixelRatio([1.75, 1.25, 1][dprStep] * Math.min(1, devicePixelRatio));
+      renderer.setPixelRatio([1.25, 1, 0.8][dprStep]);
       resize();
     }
-  });
+  };
+  renderer.setAnimationLoop(frame);
+  renderer.shadowMap.needsUpdate = true;
 
   /** Where a world point lands on screen, in CSS pixels, and whether it's in front of the camera. */
   function project(p: THREE.Vector3) {
@@ -134,6 +137,7 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
   return {
     renderer, scene, camera, room, fx, rig, shot, cloud, cogito, vat, chain, project,
     onFrame: (f: (t: number) => void) => listeners.push(f),
+    pause(p: boolean) { renderer.setAnimationLoop(p ? null : frame); if (!p) { clock.getDelta(); renderer.shadowMap.needsUpdate = true; } },
     snapshot: () => new Promise<string>((r) => snaps.push(r)),
   };
 }
