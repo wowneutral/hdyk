@@ -175,20 +175,17 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
   arch.add(box([FX, 2.2, -1.68], [1.45, 1.85, 0.3], M.wall));
 
   // ---------------------------------------------------------------- outside: sky, clouds, moon
+  const skyTex = new THREE.TextureLoader(manager).load(`${BASE}tex/sky_8k.jpg`);
+  skyTex.colorSpace = THREE.SRGBColorSpace;
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(14, 9), new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uDay: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uDay: { value: 0 }, tSky: { value: skyTex } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform float uTime, uDay; varying vec2 vUv; ${NOISE}
+    fragmentShader: `uniform float uTime, uDay; uniform sampler2D tSky; varying vec2 vUv; ${NOISE}
       void main(){
         vec2 p = vUv;
-        vec3 night = mix(vec3(0.02,0.035,0.07), vec3(0.004,0.008,0.02), smoothstep(0.2,0.85,p.y));
-        vec2 g = p * vec2(140.0, 90.0); vec2 id = floor(g); vec2 f = fract(g) - 0.5;
-        vec2 jit = vec2(h13(vec3(id, 3.0)), h13(vec3(id, 7.0))) - 0.5;
-        float on = step(0.93, h13(vec3(id, 1.0)));
-        float st = on * smoothstep(0.06, 0.0, length(f - jit * 0.7)) * (0.7 + 0.3 * sin(uTime * 1.5 + h13(vec3(id, 9.0)) * 40.0)) * 1.6;
+        // the same real star map as the space chapters, a patch near the Milky Way
+        vec3 night = texture2D(tSky, vec2(0.6 + p.x * 0.16, 0.42 + p.y * 0.2)).rgb * 2.2;
         float cl = smoothstep(0.45, 0.85, fbm3(vec3(p*vec2(3.0,6.0) + vec2(uTime*0.012, 0.0), uTime*0.01)));
-        night = night * (1.0 - cl*0.7) + vec3(0.06,0.08,0.13) * cl * smoothstep(0.9,0.2,distance(p, vec2(0.55,0.62)));
-        night += st * (1.0 - cl);
         vec3 day = mix(vec3(0.75,0.85,1.0), vec3(0.45,0.62,0.9), p.y) * 2.2;
         day = mix(day, vec3(2.4), cl * 0.8);
         gl_FragColor = vec4(mix(night, day, uDay), 1.0);
@@ -213,7 +210,7 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
 
   const fireLight = new THREE.PointLight(0xff8a3c, 7, 12, 1.6);
   fireLight.position.set(FX, 0.5, -1.12);
-  fireLight.castShadow = true; fireLight.shadow.mapSize.set(512, 512); fireLight.shadow.bias = -0.004; fireLight.shadow.radius = 4;
+  // no shadows from the fire: a point light's shadows cost six extra renders every frame
   scene.add(fireLight);
   const fireFill = new THREE.PointLight(0xff6a20, 2.5, 4, 2);    // a low glow on the hearth and floor
   fireFill.position.set(FX, 0.12, -1.0);
@@ -238,7 +235,7 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
   // two volumes of ray-marched fire, added onto the scene so their thin edges never show as dark shapes
   const FIRE_TINT = new THREE.Color(0.34, 0.16, 0.065);
   const mkFire = (mag: number, ns: [number, number, number, number]) => {
-    const f = new FireMesh({ fireTex, color: FIRE_TINT, magnitude: mag, iterations: 28, octaves: 3, noiseScale: ns, lacunarity: 2.0, gain: 0.5 });
+    const f = new FireMesh({ fireTex, color: FIRE_TINT, magnitude: mag, iterations: 18, octaves: 3, noiseScale: ns, lacunarity: 2.0, gain: 0.5 });
     const m = f.material as THREE.ShaderMaterial;
     m.blending = THREE.AdditiveBlending; m.depthWrite = false; m.toneMapped = false;
     return f;
@@ -352,7 +349,6 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
     const f = 0.82 + 0.1 * Math.sin(t * 7.3) * Math.sin(t * 2.1 + 1.0) + 0.08 * Math.sin(t * 17.0 + Math.sin(t * 3.0)) + 0.05 * Math.sin(t * 1.3);
     fireLight.intensity = 7 * f * state.fire;
     fireFill.intensity = 2.5 * (0.9 + 0.1 * Math.sin(t * 11.0)) * state.fire;
-    fireLight.position.x = FX + Math.sin(t * 3.1) * 0.03;
     candleLight.intensity = 0.9 * (0.92 + 0.08 * Math.sin(t * 13.0 + Math.sin(t * 5.0))) * (flame.visible ? 1 : 0);
     embers.update(dt);
     dust.update(t);
