@@ -1,18 +1,20 @@
-import "@fontsource/im-fell-english/400.css";
-import "@fontsource/im-fell-english/400-italic.css";
-import "@fontsource/im-fell-english-sc/400.css";
-import "@fontsource-variable/anybody/wdth.css";
+import "@fontsource/tilt-warp/400.css";
+import "@fontsource/atkinson-hyperlegible/400.css";
+import "@fontsource/atkinson-hyperlegible/400-italic.css";
+import "@fontsource/atkinson-hyperlegible/700.css";
 import "./style.css";
 import * as THREE from "three";
 import gsap from "gsap";
 import * as C from "./copy";
 import { buildStage, SHOTS, type Shot } from "./stage";
 import { Sound } from "./audio";
+import { buildSpace, type StarNode } from "./space";
 
 // ====================================================================== setup
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const canvas = $<HTMLCanvasElement>("#gl");
+const spaceCanvas = $<HTMLCanvasElement>("#space");
 const story = $("#story");
 const rail = $("#rail");
 const hot = $("#hot");
@@ -26,6 +28,9 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 type Stage = Awaited<ReturnType<typeof buildStage>>;
 let S!: Stage;
+let SP!: ReturnType<typeof buildSpace>;
+let roomLoaded!: () => void;
+const roomReady = new Promise<void>((r) => (roomLoaded = r));
 
 type State = { belief?: C.Belief; chain: string[]; ending?: C.Ending; dreamLeft: boolean; dreamRight?: boolean; sureAwake?: boolean; stance?: C.Stance };
 let st: State = { chain: [], dreamLeft: false };
@@ -34,7 +39,7 @@ let st: State = { chain: [], dreamLeft: false };
 
 const CHAPTERS = ["Sure", "Reasons", "Dream", "Demon", "Vat"];
 const ROMAN = ["I", "II", "III", "IV", "V"];
-function chapter(n: number, theme: "ember" | "dream" | "ink" | "vat" = "ember") {
+function chapter(n: number, theme: "space" | "ember" | "dream" | "ink" | "vat" = "space") {
   if (n !== 1) document.documentElement.style.setProperty("--squeeze", "75");
   rail.innerHTML = CHAPTERS.map((c, i) => `<li class="${i < n ? "done" : ""}"${i === n ? ' aria-current="step"' : ""}><span>${ROMAN[i]}</span>${c}</li>`).join("");
   rail.hidden = n < 0;
@@ -94,7 +99,7 @@ const para = (s: string, cls = "") => `<p class="body ${cls}">${esc(s)}</p>`;
 // the big red mark opens the quote, so the text drops its own opening mark
 const quote = (q: string, cite: string) => `<blockquote><p>${esc(q.replace(/^\u201c/, ""))}</p><cite>${esc(cite)}</cite></blockquote>`;
 const choices = (items: { text: string; act: string }[]) =>
-  `<div class="choices">${items.map((c, i) => `<button data-act="${esc(c.act)}"><span class="n">${["i", "ii", "iii", "iv"][i]}.</span><span class="t">${esc(c.text)}</span></button>`).join("")}</div>`;
+  `<div class="choices">${items.map((c, i) => `<button data-act="${esc(c.act)}"><span class="n">${i + 1}</span><span class="t">${esc(c.text)}</span></button>`).join("")}</div>`;
 const cta = (text: string, act: string) => `<div class="row"><button class="cta" data-act="${act}"><span>${esc(text)}</span></button></div>`;
 
 // ====================================================================== camera helpers
@@ -105,45 +110,75 @@ function tweenFire(to: number, dur = 2.5) {
   sound.setFire(to);
   return gsap.to(o, { v: to, duration: D(dur), ease: "power2.inOut", onUpdate: () => S.room.setFire(o.v) });
 }
+/** Move the space camera: where it looks, how far back it sits. */
+function look(target: THREE.Vector3, dist: number, dur = 2.6, ease = "power2.inOut") {
+  // on a tall phone screen, step back and lean right so the labels beside each star fit
+  if (innerWidth / innerHeight < 0.8) { dist *= 1.5; target = target.clone().add(new THREE.Vector3(0.9, 0, 0)); }
+  gsap.to(SP.rig.target, { x: target.x, y: target.y, z: target.z, duration: D(dur), ease, overwrite: true });
+  return gsap.to(SP.rig, { dist, duration: D(dur), ease, overwrite: "auto" });
+}
 
-// ====================================================================== intro
+// ====================================================================== the two worlds: space, and Descartes' room
+
+let world: "space" | "room" = "space";
+async function toRoom() {
+  if (world === "room") return;
+  await roomReady;
+  await gsap.to(veil, { opacity: 1, duration: D(1.1) }).then();
+  world = "room";
+  SP.pause(true); S.pause(false);
+  canvas.style.visibility = "visible"; spaceCanvas.style.visibility = "hidden";
+  sound.setFire(1);
+  S.rig.pos.set(...SHOTS.moon.pos); S.rig.target.set(...SHOTS.moon.target); S.rig.fov = SHOTS.moon.fov!;
+  gsap.to(veil, { opacity: 0, duration: D(1.6), delay: 0.2 });
+}
+async function toSpace() {
+  if (world === "space") return;
+  await gsap.to(veil, { opacity: 1, duration: D(1.1) }).then();
+  world = "space";
+  S.pause(true); SP.pause(false);
+  spaceCanvas.style.visibility = "visible"; canvas.style.visibility = "hidden";
+  sound.setFire(0);
+  gsap.to(veil, { opacity: 0, duration: D(1.6), delay: 0.2 });
+}
+
+// ====================================================================== intro: out among the stars
 
 async function intro() {
   st = { chain: [], dreamLeft: Math.random() < 0.5 };
   chapter(-1);
-  S.rig.pos.set(...SHOTS.window.pos); S.rig.target.set(...SHOTS.window.target); S.rig.fov = SHOTS.window.fov!;
-  shot(SHOTS.home, 9, "power2.inOut");
+  SP.rig.dist = 30; SP.rig.target.set(0, 0, 0);
+  look(new THREE.Vector3(0, 0, 0), 14, 9, "power2.out");
   await show(
     `<p class="label">${esc(C.intro.kicker)}</p>
-     <h1 class="title"><span>${esc(C.intro.title[0])}</span><span>${esc(C.intro.title[1])}</span></h1>
+     <h1 class="title"><span>${esc(C.intro.title[0])}</span> <span>${esc(C.intro.title[1])}</span></h1>
      ${C.intro.body.map((b) => para(b)).join("")}
      <p class="meta">${esc(C.intro.time)}</p>
      ${cta(C.intro.start, "start")}
      <p class="byline">${esc(C.intro.by)}</p>`,
-    { start: () => { sound.start(); syncSoundBtn(); pickBelief(); } },
+    { start: () => { sound.start(); sound.setFire(0); syncSoundBtn(); pickBelief(); } },
     "intro",
   );
 }
 
-// ====================================================================== I. pick: click something in the room
+// ====================================================================== I. pick: four stars, one for each thing you might be sure of
 
-const SPOTS: Record<C.Belief, { at: [number, number, number]; shot: Shot }> = {
-  hands: { at: [1.66, 0.74, -0.48], shot: SHOTS.paper },
-  awake: { at: [1.05, 1.0, 0.15], shot: SHOTS.chair },
-  sun: { at: [1.95, 2.05, -1.86], shot: SHOTS.moon },
-  math: { at: [-1.5, 1.48, -1.58], shot: SHOTS.clock },
-};
+const PICK: Record<C.Belief, [number, number, number]> = { hands: [-3.8, 0.4, 0.2], awake: [-1.8, 2.1, -1.2], sun: [0.4, 1.2, -0.4], math: [1.0, -0.8, 0.9] };
+const pickStars: Partial<Record<C.Belief, StarNode>> = {};
 let hotOn = false;
 function hotspots(on: boolean) {
   hotOn = on;
-  hot.innerHTML = on ? (Object.keys(SPOTS) as C.Belief[]).map((b) => `<button class="spot" data-b="${b}" style="opacity:0"><i></i><span>${esc(C.beliefs[b])}</span></button>`).join("") : "";
-  hot.querySelectorAll<HTMLButtonElement>(".spot").forEach((el) => el.addEventListener("click", () => { sound.tick(700); choose(el.dataset.b as C.Belief); }));
-  if (on) gsap.to(hot.querySelectorAll(".spot"), { opacity: 1, duration: D(0.8), stagger: 0.12, delay: 0.8 });
+  hot.innerHTML = on ? (Object.keys(PICK) as C.Belief[]).map((b) => `<button class="spot" data-b="${b}" aria-label="${esc(C.beliefs[b])}"></button>`).join("") : "";
+  hot.querySelectorAll<HTMLButtonElement>(".spot").forEach((el) => {
+    el.addEventListener("click", () => { sound.tick(700); choose(el.dataset.b as C.Belief); });
+    el.addEventListener("pointerenter", () => { const n = pickStars[el.dataset.b as C.Belief]; if (n) gsap.to(n.text, { fillOpacity: 1, duration: 0.2 }); });
+  });
 }
 function placeHotspots() {
   if (!hotOn) return;
   hot.querySelectorAll<HTMLElement>(".spot").forEach((el) => {
-    const p = S.project(new THREE.Vector3(...SPOTS[el.dataset.b as C.Belief].at));
+    const n = pickStars[el.dataset.b as C.Belief]; if (!n) return;
+    const p = SP.project(n.group.position);
     el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0)`;
     el.style.visibility = p.visible ? "visible" : "hidden";
   });
@@ -151,10 +186,18 @@ function placeHotspots() {
 
 async function pickBelief() {
   chapter(0);
-  shot(SHOTS.pick, 2.6);
+  SP.clear();
+  (Object.keys(PICK) as C.Belief[]).forEach((b, i) => {
+    const at = new THREE.Vector3(...PICK[b]);
+    if (innerWidth / innerHeight < 0.8) { at.x = at.x * 0.45 - 0.6; at.y *= 1.4; }   // stack them on a tall screen
+    const n = SP.addNode(C.beliefs[b], at, { root: true, temp: [5600, 9800, 4300, 7400][i] });
+    pickStars[b] = n;
+    SP.ignite(n, 0.4 + i * 0.35);
+  });
+  look(new THREE.Vector3(0, 1.2, 0), 13, 2.6);
   hotspots(true);
   await show(
-    `${label("I \u00b7 " + C.pick.note)}<h2>${esc(C.pick.head)}</h2>
+    `${label(C.pick.note)}<h2>${esc(C.pick.head)}</h2>
      ${choices((Object.keys(C.beliefs) as C.Belief[]).map((b) => ({ text: C.beliefs[b], act: "b:" + b })))}`,
     { b: (el) => choose(el.dataset.act!.split(":")[1] as C.Belief) },
   );
@@ -165,22 +208,46 @@ async function choose(b: C.Belief) {
   st.belief = b; st.chain = [C.beliefs[b]];
   hotspots(false);
   disable("button");
-  await shot(SPOTS[b].shot, 2.2).then();
-  await wait(0.6);
-  shot(SHOTS.chain, 2.4);
-  S.chain.reset();
-  faceChain();
-  S.chain.add(C.beliefs[b], true);
+  (Object.keys(pickStars) as C.Belief[]).forEach((k) => { if (k !== b) SP.remove(pickStars[k]!); });
+  const root = pickStars[b]!;
+  SP.flare(root);
+  sound.swell(196, 3);
+  // the chosen star becomes the first of a new constellation
+  chainNodes = [root];
+  look(root.pos.clone().add(new THREE.Vector3(0.6, 1.2, 0)), 11, 2.6);
+  await wait(1.2);
   ask(0);
 }
 
-function faceChain() {
-  const c = new THREE.PerspectiveCamera();
-  c.position.set(...SHOTS.chain.pos); c.lookAt(new THREE.Vector3(...SHOTS.chain.target));
-  S.chain.face(c, innerWidth / innerHeight < 0.8);
+// ====================================================================== II. how do you know? each answer flies up and becomes a star
+
+let chainNodes: StarNode[] = [];
+let heading = new THREE.Vector3(0.55, 0.8, -0.2).normalize();
+function nextSpot() {
+  const last = chainNodes[chainNodes.length - 1].pos;
+  // wander upward and sideways, never doubling back onto the last star
+  // zigzag: alternate left and right so the constellation spreads out instead of climbing in a line
+  const side = chainNodes.length % 2 ? 1 : -1;
+  heading.set(side * (0.7 + Math.random() * 0.5), 0.45 + Math.random() * 0.4, (Math.random() - 0.5) * 0.8).normalize();
+  return last.clone().addScaledVector(heading, 2.0 + Math.random() * 0.8);
+}
+function frameChain() {
+  const box = new THREE.Box3(); chainNodes.forEach((n) => box.expandByPoint(n.pos));
+  const c = box.getCenter(new THREE.Vector3()); const r = box.getSize(new THREE.Vector3()).length();
+  look(c, Math.max(10, r * 1.9 + 5), 2.4);
 }
 
-// ====================================================================== II. how do you know?
+/** The clicked answer floats up off the page while its star flies up into the sky. */
+function launch(el: HTMLElement, text: string) {
+  const t = el.querySelector(".t") as HTMLElement | null;
+  if (t) gsap.to(t, { y: -90, opacity: 0, scale: 0.9, duration: D(0.9), ease: "power2.in" });
+  const n = SP.addNode(text, nextSpot());
+  const prev = chainNodes[chainNodes.length - 1];
+  chainNodes.push(n);
+  frameChain();
+  sound.tick(880 + chainNodes.length * 40);
+  return SP.rise(n, prev, D(2.4));
+}
 
 async function ask(step: number) {
   chapter(1);
@@ -188,55 +255,72 @@ async function ask(step: number) {
   const isFirst = step < first.length;
   const q = isFirst ? first[step].q : C.laterSteps[step - first.length].q;
   const answers = isFirst ? first[step].a.map((t) => ({ text: t, go: "next" as const })) : C.laterSteps[step - first.length].a;
-  // each question pulls the camera a little closer to the fire
-  const f = Math.min(1, step / 5);
-  // the skeptic's type squeezes tighter with every question
-  document.documentElement.style.setProperty("--squeeze", String(Math.max(50, 78 - step * 6)));
-  shot({ pos: [0.9 - f * 0.3, 1.15 - f * 0.05, 1.7 - f * 0.45], target: [-0.55, 0.85, -1.2], fov: 44 - f * 3 }, 2.2);
   await show(
-    `${label(`II \u00b7 Question ${step + 1}`)}${step === 0 ? para(C.chain.intro, "dim") : ""}<h2>${esc(q)}</h2>
+    `${label(`Question ${step + 1}`)}${step === 0 ? para(C.chain.intro, "dim") : ""}<h2>${esc(q)}</h2>
      ${choices(answers.map((a, i) => ({ text: a.text, act: "a:" + i })))}
      ${answers.length > 1 ? `<button class="quiet" data-act="obvious">${esc(C.obvious)}</button>` : ""}`,
     {
-      a: (el) => {
+      a: async (el) => {
         const a = answers[+el.dataset.act!.split(":")[1]];
-        st.chain.push(a.text); S.chain.add(a.text);
+        disable("button");
+        st.chain.push(a.text);
+        await launch(el, a.text).then();
         if (a.go === "next") ask(step + 1); else end(a.go);
       },
-      obvious: () => { st.chain.push(C.obvious); S.chain.add(C.obvious); end("stop"); },
+      obvious: async (el) => {
+        disable("button");
+        st.chain.push(C.obvious);
+        await launch(el, C.obvious).then();
+        end("stop");
+      },
     },
   );
 }
 
 async function end(e: C.Ending) {
   st.ending = e;
-  disable("button");
-  await wait(1.2);
+  const last = chainNodes[chainNodes.length - 1], root = chainNodes[0];
   if (e === "regress") {
-    // the question keeps coming, out of the fire and past you
-    const ghosts = S.chain.regress(S.camera);
-    ghosts.forEach((g, i) => gsap.to(g.position, { z: g.position.z + 18, duration: D(4.5), delay: i * 0.06, ease: "power2.in" }));
-    sound.swell(98, 5);
-    await wait(4.2);
+    // the questions never stop: a line of new stars runs off into deep space
+    const dir = last.pos.clone().sub(chainNodes[chainNodes.length - 2].pos).normalize();
+    let prev = last;
+    sound.swell(98, 6);
+    for (let i = 1; i <= 16; i++) {
+      const n = SP.addNode(i < 6 ? "and how do you know that?" : "", last.pos.clone().addScaledVector(dir, i * 2.4 + i * i * 0.18), { temp: 9000 - i * 300 });
+      n.text.fontSize = 0.2;
+      SP.ignite(n, i * 0.22);
+      SP.link(prev.pos, n.pos, 0.6);
+      prev = n;
+      await wait(0.16);
+    }
+    look(last.pos.clone().addScaledVector(dir, 14), 12, 4.5);
+    await wait(4);
+    frameChain();
   } else if (e === "circle") {
-    S.chain.circle(); sound.swell(131, 4); await wait(3.2);
+    // the last reason leans back on the first: the constellation closes into a loop
+    SP.link(last.pos, root.pos, 1.6);
+    sound.swell(131, 4);
+    const c = new THREE.Box3(); chainNodes.forEach((n) => c.expandByPoint(n.pos));
+    gsap.to(SP.rig, { yaw: SP.rig.yaw + Math.PI * 0.9, duration: D(9), ease: "power1.inOut" });
+    await wait(3);
   } else {
-    S.chain.stop(); sound.tick(196); await wait(2.4);
+    // you stop: the last star swells into a bedrock star everything else hangs from
+    gsap.to((last.glow.material as THREE.ShaderMaterial).uniforms.uSize, { value: 3, duration: D(1.6), ease: "power3.out" });
+    SP.flare(last); sound.swell(82, 4);
+    await wait(2.4);
   }
-  gsap.to(S.chain.group.scale, { x: 0.001, y: 0.001, z: 0.001, duration: D(1.2), ease: "power3.in", onComplete: () => { S.chain.reset(); } });
-  shot(SHOTS.home, 3.4);
   trilemmaPage();
 }
 
 function trilemmaSvg(e: C.Ending) {
   const on = (k: C.Ending) => (k === e ? "mine" : "");
   return `<svg class="tri" viewBox="0 0 520 230" role="img" aria-label="Three ways a chain of reasons can end. Yours: ${esc(C.endings[e].name)}.">
-    <circle cx="24" cy="115" r="6" class="dot"/>
+    <circle cx="24" cy="115" r="5" class="dot"/>
     <path class="p ${on("stop")}" d="M30 115 C 120 115, 150 40, 250 40 L 330 40"/>
-    <rect class="p ${on("stop")}" x="330" y="26" width="28" height="28"/>
+    <circle class="p ${on("stop")}" cx="344" cy="40" r="10"/>
     <path class="p ${on("circle")}" d="M30 115 L 260 115 A 34 34 0 1 1 260 114.9"/>
     <path class="p dash ${on("regress")}" d="M30 115 C 120 115, 150 190, 250 190 L 500 190"/>
-    <text x="372" y="45" class="${on("stop")}">${esc(C.endings.stop.name)}</text>
+    <text x="366" y="45" class="${on("stop")}">${esc(C.endings.stop.name)}</text>
     <text x="340" y="120" class="${on("circle")}">${esc(C.endings.circle.name)}</text>
     <text x="268" y="214" class="${on("regress")}">${esc(C.endings.regress.name)}</text>
   </svg>`;
@@ -245,17 +329,16 @@ function trilemmaSvg(e: C.Ending) {
 async function trilemmaPage() {
   const E = C.endings[st.ending!];
   await show(
-    `${label("II \u00b7 " + E.camp)}<h2>${esc(C.trilemma.head)}</h2>${trilemmaSvg(st.ending!)}
+    `${label(E.camp)}<h2>${esc(C.trilemma.head)}</h2>${trilemmaSvg(st.ending!)}
      ${para(E.you)}${para(C.trilemma.body, "dim")}
      <h3>The catch</h3>${para(E.problem)}
      ${cta("Next: the dream", "next")}`,
-    { next: dreamIntro }, "wide",
+    { next: async () => { await toRoom(); dreamIntro(); } }, "wide",
   );
-  // draw the three paths, yours last and brightest
-  story.querySelectorAll<SVGPathElement>("svg.tri .p").forEach((p, i) => {
-    const len = (p as SVGGeometryElement).getTotalLength?.() ?? 400;
+  story.querySelectorAll<SVGGeometryElement>("svg.tri .p").forEach((p, i) => {
+    const len = p.getTotalLength?.() ?? 400;
     gsap.fromTo(p, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: D(1.6), delay: 0.4 + i * 0.15, ease: "power2.inOut",
-      onComplete: () => { if (p.classList.contains("dash")) p.style.strokeDasharray = "4 7"; } });
+      onComplete: () => { if (p.classList.contains("dash")) (p as SVGElement).style.strokeDasharray = "4 7"; } });
   });
 }
 
@@ -340,7 +423,7 @@ const BURN_ORDER = ["chair", "table", "apple", "rug", "painting", "clock", "bust
 async function demonIntro() {
   chapter(3, "ember");
   shot(SHOTS.demon, 3);
-  const steps = C.demon.steps.map((s, i) => `<li><button class="doubt" data-act="d:${i}" ${i ? "disabled" : ""}><span class="n">${["i", "ii", "iii", "iv"][i]}.</span><span class="t">${esc(s.button)}</span></button><span class="gone">${esc(s.line)}</span></li>`).join("");
+  const steps = C.demon.steps.map((s, i) => `<li><button class="doubt" data-act="d:${i}" ${i ? "disabled" : ""}><span class="n">${i + 1}</span><span class="t">${esc(s.button)}</span></button><span class="gone">${esc(s.line)}</span></li>`).join("");
   await show(
     `${label("IV \u00b7 Meditation I")}<h2>${esc(C.demon.head)}</h2>${para(C.demon.body)}${quote(C.demon.quote, C.demon.cite)}
      ${para(C.demon.ask, "dim")}<ol class="doubts">${steps}</ol>`,
@@ -377,7 +460,6 @@ async function doubt(i: number) {
     gsap.to(R.lights.hemi, { intensity: 2.6, duration: D(1.2) });
     R.dust.points.visible = false; R.beam.visible = false;
     gsap.to(S.fx.amounts.ink, { value: 1, duration: D(1.8), ease: "power2.inOut" });
-    gsap.to(S.fx.rays.blendMode.opacity, { value: 0, duration: D(1.5) });
     await wait(1.6);
   } else {
     // even arithmetic: the whole room comes apart into points and falls into one light
@@ -422,7 +504,6 @@ async function vatIntro() {
   R.cutaway.forEach((o) => (o.visible = false));
   R.sky.position.z = -2.3; R.sky.scale.setScalar(0.4);
   S.vat.group.visible = true;
-  S.fx.rays.blendMode.opacity.value = 0;
   S.rig.pos.set(...SHOTS.home.pos); S.rig.target.set(...SHOTS.home.target); S.rig.fov = SHOTS.home.fov!;
   gsap.to(veil, { opacity: 0, duration: D(1.2), delay: 0.2 });
   shot(SHOTS.vat, 6, "power2.inOut");
@@ -486,17 +567,16 @@ function tensions(): string[] {
 }
 
 async function resultPage() {
-  chapter(5, "ember");
-  await gsap.to(veil, { opacity: 1, duration: D(0.9) }).then();
+  chapter(5, "space");
+  await toSpace();
   const R = S.room;
   S.vat.group.visible = false; S.vat.amount.value = 0; S.fx.amounts.vat.value = 0; sound.setVat(0);
   R.cutaway.forEach((o) => (o.visible = true));
   R.sky.position.z = -4.8; R.sky.scale.setScalar(1);
-  S.fx.rays.blendMode.opacity.value = 1;
   scene().background = new THREE.Color(0x020203);
-  S.rig.pos.set(...SHOTS.fire.pos); S.rig.target.set(...SHOTS.fire.target);
-  shot(SHOTS.home, 5, "power2.out");
-  gsap.to(veil, { opacity: 0, duration: D(1.4) });
+  // your constellation, seen from further out
+  frameChain();
+  gsap.to(SP.rig, { dist: SP.rig.dist + 6, duration: D(10), ease: "power1.out" });
 
   const x = C.stances[st.stance!], E = C.endings[st.ending!];
   const gave = st.stance === "context" ? "You said it depends on who's asking." : `You gave up claim ${st.stance === "skeptic" ? 1 : st.stance === "moore" ? 2 : 3}.`;
@@ -512,14 +592,14 @@ async function resultPage() {
      <h3>${esc(C.tensions.head)}</h3>${t.length ? `<ul class="tensions">${t.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : para(C.tensions.none)}
      <div class="row"><button class="cta" data-act="card"><span>Save your card</span></button><button class="quiet" data-act="again">${esc(C.result.again)}</button></div>
      <details class="sources"><summary>${esc(C.result.sources)}</summary><ul>${C.sources.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
-     <p class="dim">The room is built from CC0 models and textures from Poly Haven. The sound is made in code.</p></details>`,
+     <p class="dim">The sky is NASA's Deep Star Map (NASA Goddard Scientific Visualization Studio, Gaia DR2: ESA/Gaia/DPAC). The room is built from CC0 models and textures from Poly Haven. The sound is made in code.</p></details>`,
     { again: () => location.reload(), card: () => saveCard(x.name, x.who, rows, t) },
     "wide",
   );
 }
 
 async function saveCard(name: string, who: string, rows: [string, string][], t: string[]) {
-  const shotUrl = await S.snapshot();
+  const shotUrl = SP.snapshot();
   const img = new Image(); img.src = shotUrl; await img.decode();
   await document.fonts.ready;
   const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
@@ -528,13 +608,13 @@ async function saveCard(name: string, who: string, rows: [string, string][], t: 
   x.drawImage(img, (W - img.width * s) / 2, (H - img.height * s) / 2, img.width * s, img.height * s);
   const g = x.createLinearGradient(0, H * 0.25, 0, H); g.addColorStop(0, "rgba(6,4,3,0)"); g.addColorStop(0.55, "rgba(6,4,3,0.88)"); g.addColorStop(1, "rgba(6,4,3,0.97)");
   x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.fillStyle = "#e0533a"; x.font = "400 30px 'IM Fell English SC'"; x.fillText("How do you know? \u00b7 my result", 72, 640);
-  x.fillStyle = "#efe6d2"; x.font = "800 150px 'Anybody Variable'"; x.fillText(name.toUpperCase(), 66, 780);
-  x.fillStyle = "rgba(239,230,210,0.65)"; x.font = "italic 400 34px 'IM Fell English'"; x.fillText(who, 72, 830);
+  x.fillStyle = "rgba(244,247,255,0.7)"; x.font = "700 26px 'Atkinson Hyperlegible'"; x.fillText("How do you know?  My result", 72, 640);
+  x.fillStyle = "#f4f7ff"; x.font = "400 120px 'Tilt Warp'"; x.fillText(name, 66, 770);
+  x.fillStyle = "rgba(244,247,255,0.65)"; x.font = "400 30px 'Atkinson Hyperlegible'"; x.fillText(who, 72, 825);
   let y = 900;
-  x.font = "400 30px 'IM Fell English'";
-  for (const [k, v] of rows) { x.fillStyle = "rgba(243,233,216,0.5)"; x.fillText(k, 72, y); x.fillStyle = "#f3e9d8"; x.fillText(v, 420, y); y += 52; }
-  if (t.length) { x.fillStyle = "#e0533a"; x.font = "italic 400 34px 'IM Fell English'"; x.fillText(`${t.length} place${t.length > 1 ? "s" : ""} where my answers pull apart.`, 72, y + 40); }
+  x.font = "400 28px 'Atkinson Hyperlegible'";
+  for (const [k, v] of rows) { x.fillStyle = "rgba(244,247,255,0.5)"; x.fillText(k, 72, y); x.fillStyle = "#f4f7ff"; x.fillText(v, 420, y); y += 50; }
+  if (t.length) { x.fillStyle = "#ffd89a"; x.font = "400 32px 'Tilt Warp'"; x.fillText(`${t.length} place${t.length > 1 ? "s" : ""} where my answers pull apart.`, 72, y + 40); }
   const a = document.createElement("a"); a.download = "how-do-you-know.png"; a.href = c.toDataURL("image/png"); a.click();
 }
 
@@ -546,18 +626,25 @@ soundBtn.addEventListener("click", () => { if (!sound.on) sound.start(); else so
 
 async function boot() {
   const pct = $("#pct");
+  let skyIn!: () => void; const skyReady = new Promise<void>((r) => (skyIn = r));
   try {
-    S = await buildStage(canvas, (p) => (pct.textContent = String(Math.round(p * 100)).padStart(2, "0")));
+    SP = buildSpace(spaceCanvas, () => skyIn());
   } catch (err) {
     console.error(err);
     $("#loader").innerHTML = `<p class="label">This needs WebGL, which this browser doesn't have turned on.</p>`;
     return;
   }
-  S.onFrame(placeHotspots);
-  if (import.meta.env.DEV) Object.assign(window, { __S: S, __SHOTS: SHOTS });
-  await wait(0.3);
+  SP.onFrame(placeHotspots);
+  await skyReady;
+  pct.textContent = "";
   gsap.to("#loader", { opacity: 0, duration: D(1.2), onComplete: () => $("#loader").remove() });
   gsap.to(veil, { opacity: 0, duration: D(2.5), delay: 0.3 });
   intro();
+  // Descartes' room loads quietly in the background while you're out among the stars
+  canvas.style.visibility = "hidden";
+  S = await buildStage(canvas, () => {});
+  S.pause(true);
+  roomLoaded();
+  if (import.meta.env.DEV) Object.assign(window, { __S: S, __SP: SP, __SHOTS: SHOTS });
 }
 boot();
