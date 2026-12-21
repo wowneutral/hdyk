@@ -994,6 +994,9 @@ async function resultPage() {
 
 const soundBtn = $<HTMLButtonElement>("#sound");
 function syncSoundBtn() { soundBtn.textContent = sound.on ? "Sound on" : "Sound off"; soundBtn.setAttribute("aria-pressed", String(sound.on)); }
+// sound is on by default: browsers only allow it after the first touch, so the first press anywhere starts it
+window.addEventListener("pointerdown", () => { sound.ensure(); syncSoundBtn(); }, { once: true });
+window.addEventListener("keydown", () => { sound.ensure(); syncSoundBtn(); }, { once: true });
 soundBtn.addEventListener("click", () => { if (!sound.on) sound.start(); else sound.setOn(false); syncSoundBtn(); });
 
 async function boot() {
