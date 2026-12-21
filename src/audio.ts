@@ -51,7 +51,6 @@ export class Sound {
     this.fireGain = new Tone.Gain(0.45 * this.fire).connect(this.dreamFilter);
     const roar = new Tone.Noise("brown").start();
     roar.connect(new Tone.Filter(480, "lowpass").connect(this.fireGain));
-    this.crackleLoop();
     this.score = new Score(this.dreamFilter);
 
     // room tone: two slow sine drones a little apart, so they beat gently
@@ -102,7 +101,7 @@ export class Sound {
     bp.frequency.setValueAtTime(up ? 220 : 1800, now);
     bp.frequency.exponentialRampToValueAtTime(up ? 1500 : 240, now + dur * 0.9);
     g.gain.setValueAtTime(0, now);
-    g.gain.linearRampToValueAtTime(gain * 0.22, now + dur * 0.7);
+    g.gain.linearRampToValueAtTime(gain * 0.09, now + dur * 0.7);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     n.start(now).stop(now + dur + 0.05);
     setTimeout(() => { n.dispose(); bp.dispose(); g.dispose(); }, (dur + 0.4) * 1000);
@@ -112,18 +111,6 @@ export class Sound {
   swell(root = 110, dur = 4, chord = [1, 1.5, 2.01]) {
     if (!this.on || !this.started) return;
     this.score?.pad(chord.map((m) => root * m), dur, 0.3);
-  }
-
-  /** A bubble: a short sine whose pitch rises, like air escaping through water. */
-  bubble() {
-    if (!this.on || !this.started) return;
-    const now = Tone.now(), f = 300 + Math.random() * 500;
-    const o = new Tone.Oscillator(f, "sine"); const g = new Tone.Gain(0);
-    o.connect(g); g.connect(this.dreamFilter);
-    o.frequency.exponentialRampToValueAtTime(f * 2.4, now + 0.08);
-    g.gain.setValueAtTime(0.05, now); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
-    o.start(now).stop(now + 0.15);
-    setTimeout(() => { o.dispose(); g.dispose(); }, 400);
   }
 
   /**
@@ -145,23 +132,6 @@ export class Sound {
     if (!this.on || !this.started) return;
     this.sfx("k_low_frequency_explosion_000", { volume: 0.9, rate: 0.8, vary: 0 });
     this.score?.hit();
-  }
-
-  private crackleLoop = () => {
-    if (this.on && this.fire > 0.05 && Math.random() < 0.55 * this.fire) this.crack();
-    window.setTimeout(this.crackleLoop, 40 + Math.random() * 170);
-  };
-  private crack() {
-    const ctx = Tone.getContext().rawContext as AudioContext;
-    const n = Math.floor(ctx.sampleRate * (0.004 + Math.random() * 0.02));
-    const b = ctx.createBuffer(1, n, ctx.sampleRate); const d = b.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
-    const src = new Tone.ToneBufferSource(new Tone.ToneAudioBuffer(b));
-    const f = new Tone.Filter({ type: "bandpass", frequency: 900 + Math.random() * 3800, Q: 0.8 });
-    const g = new Tone.Gain((0.12 + Math.random() * 0.4) * this.fire);
-    src.connect(f); f.connect(g); g.connect(this.fireGain);
-    src.start();
-    setTimeout(() => { src.dispose(); f.dispose(); g.dispose(); }, 300);
   }
 
   private rainHowl?: Howl;
