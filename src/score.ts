@@ -180,10 +180,21 @@ export class Score {
       // a low drum-like pulse on the downbeat of each chord, growing with the build
       if (n % 8 === 0 && prog > 0.3) this.play("contrabass", c.bass, 0.35, 0.5 + prog * 0.4);
       if (n % 16 === 0) { if (prog > 0.35) this.play("horn", ["A3", "C4"], 4.2, 0.2 + prog * 0.45); this.play("organ", [c.bass.replace(/2$/, "2"), c.top.replace(/3$/, "2")], 4.6, 0.25 + prog * 0.35); }
+      // brass stabs on the off-beat, the way a trailer builds to a wall of sound
+      if (n % 16 === 8 && prog > 0.45) { this.play("horn", ["A3", "E4", "A4"], 1.2, 0.25 + prog * 0.45); this.play("cello", c.cello, 1.2, 0.3 + prog * 0.3); }
+      // a long string swell into each new chord
+      if (n % 16 === 0 && prog > 0.6) this.play("violin", ["A4", "E5"], 3.2, 0.15 + prog * 0.25, 0.02);
       n++; setTimeout(tick, step * 1000);
     };
     tick();
     return () => { this.token++; g.gain.cancelScheduledValues(Tone.now()); g.gain.rampTo(0, 0.06); (Object.keys(this.inst) as Inst[]).forEach((k) => this.inst[k].releaseAll()); };
+  }
+
+  /** The final hit of a cinema: a deep drum-like organ and contrabass boom with a rising horn chord on top. */
+  finale() {
+    this.token++; this.current = "none";
+    this.play("contrabass", "A1", 6, 1); this.play("organ", ["A1", "A2", "E3"], 8, 0.9);
+    this.play("horn", ["A2", "E3", "A3", "C4"], 5, 0.7, 0.05); this.play("violin", ["E5", "A5"], 4, 0.25, 0.1);
   }
 
   /** A held chord on cello and horn: a soft pad, in hertz. */
