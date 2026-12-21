@@ -13,6 +13,7 @@ import { INSTRUMENT_FILES, type Cue } from "./score";
 import { makeCard } from "./card";
 import { buildSpace, type StarNode } from "./space";
 import { buildHands } from "./hands";
+import { mountApple } from "./apple";
 
 // ====================================================================== setup
 
@@ -770,7 +771,6 @@ async function vatIntro() {
   S.rig.pos.set(...SHOTS.vatBrain.pos); S.rig.target.set(...SHOTS.vatBrain.target); S.rig.fov = SHOTS.vatBrain.fov!;
   gsap.to(veil, { opacity: 0, duration: D(1.6), delay: 0.2 });
   sound.setFire(0.25); sound.setVat(1); music("lab"); sound.sfx("k_force_field_000", { volume: 0.3, rate: 0.7 });
-  const bubbles = setInterval(() => { if (S.vat.lab.visible) { if (Math.random() < 0.5) sound.bubble(); } else clearInterval(bubbles); }, 260);
   gsap.to(S.vat.amount, { value: 1, duration: D(2.5), delay: D(3) });
   shot(SHOTS.vat, 7, "power2.inOut");
 
@@ -879,14 +879,17 @@ function closureReply() {
   SP.con.visible = true;
   if (HANDS) { const H = HANDS, o = { v: 1 }; gsap.to(o, { v: 0, duration: D(1.6), ease: "power2.in", onUpdate: () => { H.setRaise(0, o.v); H.setRaise(1, o.v); }, onComplete: () => H.hide() }); }
   let look = 0;
+  let appleView: { zoom(k: number): void } | undefined;
+  // the apple is drawn with the section below, so mount it once that is in the page
+  setTimeout(() => { const host = document.getElementById("apple"); if (host) mountApple(host).then((v) => (appleView = v)); }, 0);
   append(
     `<section class="reply"><p class="label">${esc(Q.who)}</p><h3>${esc(Q.head)}</h3>${para(Q.body)}
-      <div class="apple" id="apple">${appleSvg()}</div><p class="body dim" id="lookline">${esc(Q.looks[0])}</p>
+      <div class="apple" id="apple"></div><p class="body dim" id="lookline">${esc(Q.looks[0])}</p>
       <div class="row"><button class="cta" data-act="zoom"><span>${esc(Q.zoom)}</span></button></div></section>`,
     {
       zoom: (el) => {
         look++;
-        gsap.to("#apple svg", { scale: 1 + look * 0.45, duration: D(1), ease: "power3.out" });
+        appleView?.zoom(1 + look * 0.9);
         $("#lookline").textContent = Q.looks[Math.min(look, Q.looks.length - 1)];
         if (look >= 2) {
           (el as HTMLButtonElement).disabled = true;
@@ -897,17 +900,6 @@ function closureReply() {
       },
     },
   );
-}
-
-function appleSvg() {
-  return `<svg viewBox="0 0 200 200" aria-label="An apple">
-    <defs><radialGradient id="ap" cx="38%" cy="35%" r="70%"><stop offset="0" stop-color="#ff7a63"/><stop offset="0.45" stop-color="#c2271c"/><stop offset="1" stop-color="#4a0a07"/></radialGradient>
-    <radialGradient id="hl" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity="0.85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
-    <path d="M100 62 C 70 40, 26 52, 28 104 C 30 150, 66 178, 88 172 C 96 170, 104 170, 112 172 C 134 178, 170 150, 172 104 C 174 52, 130 40, 100 62 Z" fill="url(#ap)"/>
-    <ellipse cx="70" cy="86" rx="16" ry="24" fill="url(#hl)" transform="rotate(-25 70 86)"/>
-    <path d="M100 64 C 100 50, 104 38, 112 28" stroke="#4b2e17" stroke-width="5" fill="none" stroke-linecap="round"/>
-    <path d="M108 40 C 122 26, 146 28, 152 34 C 140 46, 120 48, 108 40 Z" fill="#3f7a2c"/>
-  </svg>`;
 }
 
 function contextReply() {
