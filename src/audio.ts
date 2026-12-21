@@ -27,11 +27,14 @@ export class Sound {
   private fireGain!: Tone.Gain;
   private droneGain!: Tone.Gain;
   private howlerFilter?: BiquadFilterNode;
-  private fire = 1;
+  private fire = 0;   // the fire roar only belongs in the room, so it starts silent in space
 
   constructor() {
     for (const n of NAMES) this.howls.set(n, new Howl({ src: [`${BASE}sfx/${n}.mp3`], preload: true, volume: 0.5 }));
   }
+
+  /** Start the sound the first time the visitor touches the page. Sound is on by default. */
+  ensure() { if (!this.started) this.start(); }
 
   async start() {
     if (this.started) { this.setOn(true); return; }
