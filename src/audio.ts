@@ -120,18 +120,15 @@ export class Sound {
   cinematic(dur = 20) {
     if (!this.on || !this.started || !this.score) return () => {};
     const stop = this.score.cinema(dur);
-    let alive = true, gap = 1000;
-    const tick = () => { if (!alive) return; this.sfx("k_metal_click", { volume: 0.5, rate: 1.5, vary: 0.02 }); gap = Math.max(170, gap * 0.93); setTimeout(tick, gap); };
-    setTimeout(tick, 1200);
     this.fireGain?.gain.rampTo(0, 2); this.droneGain?.gain.rampTo(0, 3);
-    return () => { alive = false; stop(); };
+    return () => { stop(); };
   }
 
   /** One deep hit after the silence: the lowest organ, bass and piano notes over a recorded low boom. */
   boom() {
     if (!this.on || !this.started) return;
     this.sfx("k_low_frequency_explosion_000", { volume: 0.9, rate: 0.8, vary: 0 });
-    this.score?.hit();
+    this.score?.finale();
   }
 
   private rainHowl?: Howl;
