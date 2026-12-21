@@ -185,6 +185,17 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
   const moon = new THREE.Mesh(new THREE.SphereGeometry(0.085, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 5, 5.4), toneMapped: false }));
   moon.position.set(1.86, 2.22, -4.7);
   scene.add(moon);
+  // the moon's light: a soft halo that fades out in the night air, drawn as a sprite so it always faces you
+  const halo = (() => {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 256;
+    const x = cv.getContext("2d")!; const gr = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gr.addColorStop(0, "rgba(255,255,250,0.9)"); gr.addColorStop(0.12, "rgba(230,238,255,0.45)"); gr.addColorStop(0.35, "rgba(170,190,255,0.12)"); gr.addColorStop(1, "rgba(120,140,230,0)");
+    x.fillStyle = gr; x.fillRect(0, 0, 256, 256);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    sp.scale.setScalar(1.5); sp.position.copy(moon.position); sp.position.z += 0.02; scene.add(sp);
+    return sp;
+  })();
+  void halo;
 
   // ---------------------------------------------------------------- lights
   const hemi = new THREE.HemisphereLight(0x3a3f55, 0x1c120b, 0.45);
