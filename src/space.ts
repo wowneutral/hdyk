@@ -21,7 +21,7 @@ export function starColor(kelvin: number) {
 }
 const TEMPS = [9800, 6200, 4300, 11500, 5600, 7400, 3600, 8600];
 
-export type StarNode = { group: THREE.Group; text: Text; glow: THREE.Mesh; color: THREE.Color; pos: THREE.Vector3 };
+export type StarNode = { group: THREE.Group; text: Text; glow: THREE.Mesh; color: THREE.Color; pos: THREE.Vector3; dy?: number };
 
 export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
@@ -226,7 +226,20 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
     camera.lookAt(rig.target);
     // labels keep a readable size on screen however far back the camera pulls
     const k = Math.max(1, rig.dist / 12) * (camera.aspect < 0.8 ? 0.5 : 1);
-    nodes.forEach((n) => { (n.glow.material as THREE.ShaderMaterial).uniforms.uTime.value = t + n.pos.x; n.text.quaternion.copy(camera.quaternion); n.text.scale.setScalar(k); n.text.position.x = 0.22 * k; });
+    // stars that land on the same patch of sky would print their words on top of each other: when two word
+    // blocks overlap on screen, the later one slides down beneath the first, and slides back when they part
+    const pts = nodes.map((n) => project(n.pos));
+    const shift = nodes.map(() => 0);
+    for (let i = 0; i < nodes.length; i++) for (let j = 0; j < i; j++) {
+      if (!pts[i].visible || !pts[j].visible) continue;
+      if (Math.abs(pts[i].y - pts[j].y) < 30 && Math.abs(pts[i].x - pts[j].x) < 330 && shift[j] === 0) shift[i] = -1;
+    }
+    nodes.forEach((n, i) => {
+      (n.glow.material as THREE.ShaderMaterial).uniforms.uTime.value = t + n.pos.x;
+      n.text.quaternion.copy(camera.quaternion); n.text.scale.setScalar(k); n.text.position.x = 0.22 * k;
+      n.dy = (n.dy ?? 0) + ((shift[i] * 0.9 * k) - (n.dy ?? 0)) * Math.min(1, dt * 6);
+      n.text.position.y = n.dy;
+    });
     listeners.forEach((f) => f(t, dt));
     composer.render(dt);
   };
@@ -324,7 +337,7 @@ function makeTrail() {
 // ---------------------------------------------------------------- a spiral galaxy made of points: you live two thirds of the way out
 
 function makeGalaxy() {
-  const N = 90000, R = 900, CENTER = new THREE.Vector3(-560, -40, -120);
+  const N = 140000, R = 900, CENTER = new THREE.Vector3(-560, -40, -120);
   const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N);
   const c = new THREE.Color();
   for (let i = 0; i < N; i++) {
@@ -368,10 +381,10 @@ function makeGalaxy() {
   // the bright bulge at the middle
   const gc = document.createElement("canvas"); gc.width = gc.height = 256;
   const gx = gc.getContext("2d")!; const rg = gx.createRadialGradient(128, 128, 0, 128, 128, 128);
-  rg.addColorStop(0, "rgba(255,240,215,1)"); rg.addColorStop(0.15, "rgba(255,210,160,0.55)"); rg.addColorStop(0.5, "rgba(180,150,220,0.12)"); rg.addColorStop(1, "rgba(0,0,0,0)");
+  rg.addColorStop(0, "rgba(255,250,235,1)"); rg.addColorStop(0.08, "rgba(255,226,180,0.9)"); rg.addColorStop(0.25, "rgba(255,200,150,0.35)"); rg.addColorStop(0.5, "rgba(180,150,220,0.12)"); rg.addColorStop(1, "rgba(0,0,0,0)");
   gx.fillStyle = rg; gx.fillRect(0, 0, 256, 256);
   const bulge = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gc), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
-  bulge.position.copy(CENTER); bulge.scale.setScalar(R * 0.9);
+  bulge.position.copy(CENTER); bulge.scale.setScalar(R * 1.4);
   points.add(bulge);
-  return { points, amt: mat.uniforms.uAmt, center: CENTER, update(t: number) { mat.uniforms.uTime.value = t; bulge.material.opacity = mat.uniforms.uAmt.value * 0.9; } };
+  return { points, amt: mat.uniforms.uAmt, center: CENTER, update(t: number) { mat.uniforms.uTime.value = t; bulge.material.opacity = mat.uniforms.uAmt.value * 1.0; } };
 }
