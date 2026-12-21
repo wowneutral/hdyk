@@ -146,16 +146,16 @@ export async function dressRoom(c: Ctx) {
 
   // ---------------------------------------------------------------- furniture
   const [, , watch, gclock, lampRoot] = await Promise.all([
-    prop("Rockingchair_01", [-1.62, 0, -0.2], 118, 1, "chair"),
-    prop("side_table_01", [-2.2, 0, -0.95], 20, 1, "table"),
+    prop("Rockingchair_01", [-1.42, 0, -0.45], 118, 1, "chair"),
+    prop("side_table_01", [-2.2, 0, -0.8], 20, 1, "table"),
     prop("vintage_pocket_watch", [1.46, 0.712, -0.7], 0, 1.7, "table"),
     prop("vintage_grandfather_clock_01", [LEFTX + 0.26, 0.12, -1.45], 90, 0.92, "clock"),
-    prop("vintage_oil_lamp", [-2.2, 0.55, -0.95], 0, 0.62, "table"),
+    prop("vintage_oil_lamp", [-2.2, 0.55, -0.8], 0, 0.62, "table"),
     prop("potted_plant_01", [2.42, 0, -1.3], 40, 0.95, "cabinet"),
     prop("wicker_basket_01", [0.25, 0, -1.25], 25, 1.1, "rug"),
     prop("wooden_candlestick", [FXX - 0.86, 1.29, -1.52], 0, 1, "goblets"),
     prop("wooden_candlestick", [FXX + 0.3, 1.29, -1.62], 40, 1, "goblets"),
-    prop("round_spectacles", [1.74, 0.716, -0.56], 200, 1, "table"),
+    prop("round_spectacles", [1.62, 0.716, -0.6], 200, 1, "table"),
     prop("fancy_picture_frame_02", [FXX, 2.05, -1.515], 0, 1.0, "painting"),
     prop("ornate_mirror_01", [LEFTX + 0.02, 1.75, 2.1], 90, 1.2, "painting"),
   ]);
