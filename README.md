@@ -27,7 +27,7 @@ On a Mac you can also double click `Run How Do You Know.command`.
 - **The lab** (`src/vat.ts`) is a desk of real scanned props under one lamp. The brain is not sculpted: it is the FreeSurfer `fsaverage` cortex, an average of MRI scans of real brains. The television shows the room live, rendered to a texture every frame.
 - **The glass hands** (`src/hands.ts`) are the open WebXR hand model with every finger joint free, drawn as clear glass that bends the sky behind it.
 - **Effects** (`src/fx.ts`): a split screen for the dream test, a dream filter, an ink drawing pass, burn-away edges on the furniture, 42,000 points that collapse into one light, and a scan and tear for the vat.
-- **Music** (`src/score.ts`) is played live by code on sampled real instruments: pipe organ, cello, double bass, piano, French horn, trombone, tuba, violin and harp. Each chapter has a small set of rules that picks notes and decides when to play them, timed on the audio clock. The low drum and the growl under the brass hits are built from oscillators and noise in Tone.js. Scene changes use a real note played backwards. The galaxy is drawn by a shader (a logarithmic spiral with noise, dust lanes and gas clouds), with points for nearer stars.
+- **Music** (`src/score.ts`) is played live by code on recordings of a real orchestra and a real church pipe organ: violin and cello sections (held, short and tremolo), double bass, French horn, trombone, tuba, bass drum, a giant drum, a gong, piano and harp. Each chapter has a small set of rules that picks notes and decides when to play them, timed on the audio clock. Swells into scene changes are real sounds played backwards. The galaxy is drawn by a shader (a logarithmic spiral with noise, dust lanes and gas clouds), with points for nearer stars.
 - **Sounds** are recordings: Kenney's CC0 packs for pages, clicks, doors and machines, and a public-domain recording of rain on a window. Only the fire's crackle is made from noise in code.
 - **Motion** is GSAP. Everything respects `prefers-reduced-motion`.
 
@@ -44,7 +44,7 @@ Brain: the `fsaverage6` cortical surface from FreeSurfer (Laboratory for Computa
 
 Hands: the generic hand models from the WebXR Input Profiles project (`@webxr-input-profiles/assets`, MIT).
 
-Instrument samples: [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) by Nicholaus P. Brosowsky, CC BY 3.0 (trimmed to seven or eight seconds and re-encoded).
+Orchestra samples: [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, CC0; its pipe organ (the Rode church organ) was sampled by Simon Dalzell of Ivy Audio. Piano and harp samples: [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) by Nicholaus P. Brosowsky, CC BY 3.0. All trimmed and re-encoded.
 
 Sounds: Interface Sounds, RPG Audio, Impact Sounds and Sci-fi Sounds by Kenney (www.kenney.nl), CC0. Rain: "Rain against the window", Wikimedia Commons, public domain.
 
