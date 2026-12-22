@@ -1,0 +1,367 @@
+{
+ "ArmChair_01|Armchair_01": {
+  "d": "Armchair_01_diff",
+  "a": "Armchair_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "Armchair_01_nor_gl",
+  "ds": 1
+ },
+ "ClassicNightstand_01|ClassicNightstand_01": {
+  "d": "ClassicNightstand_01_diff",
+  "a": "ClassicNightstand_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "ClassicNightstand_01_nor_gl",
+  "ds": 1
+ },
+ "GothicCabinet_01|GothicCabinet_01": {
+  "d": "GothicCabinet_01_diff",
+  "a": "GothicCabinet_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "GothicCabinet_01_nor_gl",
+  "ds": 1
+ },
+ "Rockingchair_01|Rockingchair_01": {
+  "d": "Rockingchair_01_diff",
+  "a": "Rockingchair_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "Rockingchair_01_nor_gl",
+  "ds": 1
+ },
+ "Television_01|Television_01": {
+  "d": "Television_01_diff",
+  "a": "Television_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "Television_01_nor_gl",
+  "ds": 1
+ },
+ "antique_ceramic_vase_01|antique_ceramic_vase_01": {
+  "d": "antique_ceramic_vase_01_diff",
+  "a": "antique_ceramic_vase_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "antique_ceramic_vase_01_nor_gl",
+  "ds": 1
+ },
+ "book_encyclopedia_set_01|book_encyclopedia_set_01_cover": {
+  "d": "book_encyclopedia_set_01_cover_diff",
+  "a": "book_encyclopedia_set_01_cover_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "book_encyclopedia_set_01_cover_nor_gl",
+  "ds": 1
+ },
+ "book_encyclopedia_set_01|book_encyclopedia_set_01_paper": {
+  "d": "book_encyclopedia_set_01_paper_diff",
+  "r": "book_encyclopedia_set_01_paper_roughness",
+  "m": 0,
+  "ro": 1,
+  "n": "book_encyclopedia_set_01_paper_nor_gl",
+  "ds": 1
+ },
+ "brass_candleholders|brass_candleholders_03": {
+  "d": "brass_candleholders_03_diff",
+  "a": "brass_candleholders_03_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "brass_candleholders_03_nor_gl",
+  "ds": 1
+ },
+ "brass_goblets|brass_goblets_01": {
+  "d": "brass_goblet_01_diff",
+  "a": "brass_goblet_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "brass_goblet_01_nor_gl",
+  "ds": 1
+ },
+ "brass_goblets|brass_goblets_02": {
+  "d": "brass_goblet_02_diff",
+  "a": "brass_goblet_02_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "brass_goblet_02_nor_gl",
+  "ds": 1
+ },
+ "brass_goblets|brass_goblets_03": {
+  "d": "brass_goblet_03_diff",
+  "a": "brass_goblet_03_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "brass_goblet_03_nor_gl",
+  "ds": 1
+ },
+ "clipboard|clipboard": {
+  "d": "clipboard_diff",
+  "a": "clipboard_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "clipboard_nor_gl",
+  "ds": 1
+ },
+ "desk_lamp_arm_01|desk_lamp_arm_01": {
+  "d": "desk_lamp_arm_01_diff",
+  "a": "desk_lamp_arm_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "desk_lamp_arm_01_nor_gl",
+  "ds": 1
+ },
+ "desk_lamp_arm_01|desk_lamp_arm_01_light": {
+  "d": "desk_lamp_arm_01_diff",
+  "a": "desk_lamp_arm_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "desk_lamp_arm_01_nor_gl",
+  "ds": 1
+ },
+ "fancy_picture_frame_02|fancy_picture_frame_02": {
+  "d": "fancy_picture_frame_02_diff",
+  "r": "fancy_picture_frame_02_rough",
+  "m": 0,
+  "ro": 1,
+  "n": "fancy_picture_frame_02_nor_gl",
+  "ds": 1
+ },
+ "fancy_picture_frame_02|fancy_picture_frame_02_canvas": {
+  "d": "fancy_picture_frame_02_canvas_diff",
+  "r": "fancy_picture_frame_02_canvas_rough",
+  "m": 0,
+  "ro": 1,
+  "n": "fancy_picture_frame_02_canvas_nor_gl",
+  "ds": 1
+ },
+ "food_apple_01|food_apple_01": {
+  "d": "food_apple_01_diff",
+  "r": "food_apple_01_rough",
+  "m": 0,
+  "ro": 1,
+  "n": "food_apple_01_nor_gl",
+  "ds": 1
+ },
+ "hanging_industrial_lamp|hanging_industrial_lamp": {
+  "d": "hanging_industrial_lamp_diff",
+  "a": "hanging_industrial_lamp_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "hanging_industrial_lamp_nor_gl",
+  "ds": 1
+ },
+ "hanging_industrial_lamp|hanging_industrial_lamp_glass|glass": {
+  "glass": 1
+ },
+ "industrial_wall_lamp|industrial_wall_lamp": {
+  "d": "industrial_wall_lamp_diff",
+  "a": "industrial_wall_lamp_arm",
+  "m": 0,
+  "ro": 1,
+  "n": "industrial_wall_lamp_nor_gl",
+  "ds": 1
+ },
+ "industrial_wall_lamp|industrial_wall_lamp_glass|glass": {
+  "glass": 1
+ },
+ "marble_bust_01|marble_bust_01": {
+  "d": "marble_bust_01_diff",
+  "r": "marble_bust_01_rough",
+  "m": 0,
+  "ro": 1,
+  "n": "marble_bust_01_nor_gl",
+  "ds": 1
+ },
+ "metal_office_desk|metal_office_desk": {
+  "d": "metal_office_desk_diff",
+  "a": "metal_office_desk_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "metal_office_desk_nor_gl",
+  "ds": 1
+ },
+ "metal_stool_01|metal_stool_01": {
+  "d": "metal_stool_01_diff",
+  "a": "metal_stool_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "metal_stool_01_nor_gl",
+  "ds": 1
+ },
+ "metal_tool_chest|metal_tool_chest": {
+  "d": "metal_tool_chest_diff",
+  "a": "metal_tool_chest_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "metal_tool_chest_nor_gl",
+  "ds": 1
+ },
+ "metal_trash_can|metal_trash_can": {
+  "d": "metal_trash_can_diff",
+  "a": "metal_trash_can_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "metal_trash_can_nor_gl",
+  "ds": 1
+ },
+ "ornate_mirror_01|ornate_mirror_01": {
+  "d": "ornate_mirror_01_diff",
+  "a": "ornate_mirror_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "ornate_mirror_01_nor_gl",
+  "ds": 1
+ },
+ "potted_plant_01|potted_plant_01_leaves": {
+  "d": "potted_plant_01_leaves_diff",
+  "r": "potted_plant_01_leaves_rough",
+  "m": 0,
+  "ro": 1,
+  "n": "potted_plant_01_leaves_nor_gl",
+  "mask": 0.5,
+  "ds": 1
+ },
+ "potted_plant_01|potted_plant_01_pot": {
+  "d": "potted_plant_01_pot_diff",
+  "r": "potted_plant_01_pot_rough",
+  "m": 0,
+  "ro": 1,
+  "n": "potted_plant_01_pot_nor_gl",
+  "ds": 1
+ },
+ "power_box_01|power_box_01": {
+  "d": "power_box_01_diff",
+  "a": "power_box_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "power_box_01_nor_gl",
+  "ds": 1
+ },
+ "round_spectacles|round_spectacles": {
+  "d": "round_spectacles_diff",
+  "a": "round_spectacles_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "round_spectacles_nor_gl",
+  "ds": 1
+ },
+ "round_spectacles|round_spectacles_glass|glass": {
+  "glass": 1
+ },
+ "side_table_01|side_table_01": {
+  "d": "side_table_01_diff",
+  "a": "side_table_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "side_table_01_nor_gl",
+  "ds": 1
+ },
+ "utility_box_02|utility_box_02": {
+  "d": "utility_box_02_diff",
+  "a": "utility_box_02_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "utility_box_02_nor_gl",
+  "ds": 1
+ },
+ "vintage_grandfather_clock_01|vintage_grandfather_clock_01": {
+  "d": "vintage_grandfather_clock_01_diff",
+  "a": "vintage_grandfather_clock_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "vintage_grandfather_clock_01_nor_gl",
+  "ds": 1
+ },
+ "vintage_grandfather_clock_01|vintage_grandfather_clock_01_glass|glass": {
+  "glass": 1
+ },
+ "vintage_microscope|vintage_microscope": {
+  "d": "vintage_microscope_diff",
+  "a": "vintage_microscope_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "vintage_microscope_nor_gl",
+  "ds": 1
+ },
+ "vintage_microscope|vintage_microscope_glass|glass": {
+  "glass": 1
+ },
+ "vintage_oil_lamp|vintage_oil_lamp": {
+  "d": "vintage_oil_lamp_diff",
+  "a": "vintage_oil_lamp_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "vintage_oil_lamp_nor_gl",
+  "ds": 1
+ },
+ "vintage_oil_lamp|vintage_oil_lamp_glass|glass": {
+  "glass": 1
+ },
+ "vintage_pocket_watch|vintage_pocket_watch": {
+  "d": "vintage_pocket_watch_diff",
+  "a": "vintage_pocket_watch_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "vintage_pocket_watch_nor_gl",
+  "ds": 1
+ },
+ "vintage_pocket_watch|vintage_pocket_watch_glass|glass": {
+  "glass": 1
+ },
+ "vintage_pocket_watch|vintage_pocket_watch_hands": {
+  "c": [
+   0.0028,
+   0.0028,
+   0.0028
+  ],
+  "m": 0,
+  "ro": 0.2818181812763214,
+  "ds": 1
+ },
+ "vintage_spacecraft_instrument|vintage_spacecraft_instrument": {
+  "d": "vintage_spacecraft_instrument_diff",
+  "a": "vintage_spacecraft_instrument_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "vintage_spacecraft_instrument_nor_gl",
+  "ds": 1
+ },
+ "vintage_spacecraft_instrument|vintage_spacecraft_instrument_glass|glass": {
+  "glass": 1
+ },
+ "wall_clock|wall_clock": {
+  "d": "wall_clock_diff",
+  "a": "wall_clock_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "wall_clock_nor_gl",
+  "ds": 1
+ },
+ "wall_clock|wall_clock_glass|glass": {
+  "glass": 1
+ },
+ "wicker_basket_01|wicker_basket_01": {
+  "d": "wicker_basket_01_diff",
+  "a": "wicker_basket_01_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "wicker_basket_01_nor_gl",
+  "ds": 1
+ },
+ "wooden_candlestick|wooden_candlestick": {
+  "d": "wooden_candlestick_diff",
+  "a": "wooden_candlestick_arm",
+  "m": 0,
+  "ro": 1,
+  "n": "wooden_candlestick_nor_gl"
+ },
+ "worn_metal_rack|worn_metal_rack": {
+  "d": "worn_metal_rack_diff",
+  "a": "worn_metal_rack_arm",
+  "m": 1,
+  "ro": 1,
+  "n": "worn_metal_rack_nor_gl",
+  "ds": 1
+ }
+}
