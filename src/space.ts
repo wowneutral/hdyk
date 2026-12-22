@@ -5,7 +5,9 @@ import * as THREE from "three";
 import gsap from "gsap";
 import { BloomEffect, EffectComposer, EdgeDetectionMode, EffectPass, SMAAEffect, SMAAPreset, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { GradeEffect } from "./fx";
-import { NOISE } from "./room";
+import { makeGlare, makeLeaving, makeSunrise } from "./sunfilm";
+import { pace } from "./pace";
+import { small } from "./tidy";
 import { Text } from "troika-three-text";
 import labelFont from "@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff?url";
 import labelBold from "@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff?url";
@@ -23,25 +25,34 @@ export function starColor(kelvin: number) {
 }
 const TEMPS = [9800, 6200, 4300, 11500, 5600, 7400, 3600, 8600];
 
-export type StarNode = { group: THREE.Group; text: Text; glow: THREE.Mesh; color: THREE.Color; pos: THREE.Vector3; dy?: number };
+// how many real pixels go into one dot of light. It follows the sharpness of the picture, so stars never change size
+const DOTS: { u: { value: number }; most: number }[] = [];
+const dots = (most: number) => { const u = { value: Math.min(devicePixelRatio, most) }; DOTS.push({ u, most }); return u; };
+const setDots = (ratio: number) => DOTS.forEach((d) => (d.u.value = Math.min(ratio, d.most)));
+
+export type StarNode = { group: THREE.Group; text: Text; glow: THREE.Mesh; color: THREE.Color; pos: THREE.Vector3; dy?: number; dx?: number };
 
 export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  const DPR = Math.min(devicePixelRatio, 1.75); renderer.setPixelRatio(DPR);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
   const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 8000);
 
   // ---------------------------------------------------------------- the sky: a real all-sky map
-  const skyTex = new THREE.TextureLoader().load(`${BASE}tex/sky_8k.jpg`, () => onReady());
+  const skyTex = new THREE.TextureLoader().load(`${BASE}tex/${small ? "sky_4k" : "sky_8k"}.jpg`, () => onReady());
   skyTex.colorSpace = THREE.SRGBColorSpace;
-  skyTex.anisotropy = 8;
+  skyTex.anisotropy = 8; skyTex.wrapS = THREE.RepeatWrapping;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 96, 48), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: { tSky: { value: skyTex }, uExp: { value: 1.9 }, uDim: { value: 1 } },
-    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform sampler2D tSky; uniform float uExp, uDim; varying vec2 vUv;
-      void main(){ vec3 c = texture2D(tSky, vec2(1.0 - vUv.x, vUv.y)).rgb; c *= uExp; gl_FragColor = vec4(c * uDim, 1.0); }`,
+    vertexShader: `varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    // look the direction up in the map for every pixel, not every corner of the ball: near the poles the corners are
+    // too few, and the stars smear into streaks
+    fragmentShader: `uniform sampler2D tSky; uniform float uExp, uDim; varying vec3 vD;
+      void main(){ vec3 d = normalize(vD); float u = atan(d.z, -d.x) / 6.2831853, v = asin(clamp(d.y, -1.0, 1.0)) / 3.1415927 + 0.5;
+        float a = fract(u), b = fract(u + 0.5) - 0.5; u = fwidth(a) <= fwidth(b) + 1e-5 ? a : b;                 // no seam where the map's two edges meet
+        vec3 c = texture2D(tSky, vec2(1.0 - u, v)).rgb; gl_FragColor = vec4(c * uExp * uDim, 1.0); }`,
   }));
   sky.rotation.set(0.9, 3.25, 0.45);   // the bright core of the Milky Way across the frame
   scene.add(sky);
@@ -53,51 +64,10 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   // ---------------------------------------------------------------- the galaxy, for the long zoom out after "I think"
   const galaxy = makeGalaxy();
   scene.add(galaxy.points);
-  // the one light left: you. A star close enough to see its surface, that shrinks to a point as you leave it.
-  const you = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
-    uniforms: { uAmt: { value: 0 }, uTime: { value: 0 }, uScale: { value: 1 }, uDisc: { value: 0.012 } },
-    vertexShader: `uniform float uScale; varying vec2 vP; void main(){ vP = (uv - 0.5) * 3.2; vec4 mv = modelViewMatrix * vec4(0.0,0.0,0.0,1.0); float s = -mv.z * 0.9 * uScale; mv.xy += position.xy * s * 3.2; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform float uAmt, uTime, uDisc; varying vec2 vP; ${NOISE}
-      // boiling gas: noise that is pushed around by more noise, on the curved face of the ball
-      float boil(vec3 n, float f, float t){ vec3 q = n * f; q += 1.4 * vec3(fbm3(q + t), fbm3(q + 4.1 - t), fbm3(q + 9.7)); return fbm3(q); }
-      void main(){
-        float r = length(vP), R = uDisc, x = r / R; vec3 c = vec3(0.0); float solid = 0.0;
-        float near = smoothstep(0.02, 0.12, R);                       // how much of a ball it is, rather than a point
-        if (near > 0.001 && x < 1.0) {
-          vec3 n = vec3(vP / R, sqrt(1.0 - x * x));
-          float a = uTime * 0.02; n.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * n.xz;
-          float big = boil(n, 2.2, uTime * 0.03), fine = boil(n + 3.0, 11.0, uTime * 0.07);
-          float heat = big * 0.62 + fine * 0.5;
-          float spot = smoothstep(0.36, 0.27, big);
-          float mu = sqrt(1.0 - x * x), limb = 0.28 + 0.72 * pow(mu, 0.55);
-          vec3 s = mix(vec3(0.62, 0.075, 0.008), vec3(1.0, 0.34, 0.05), smoothstep(0.4, 0.58, heat));
-          s = mix(s, vec3(1.0, 0.78, 0.38), smoothstep(0.56, 0.72, heat));
-          s += vec3(1.0, 0.7, 0.35) * pow(smoothstep(0.56, 0.78, heat), 2.0) * 1.1;
-          s *= 1.0 - 0.8 * spot; s *= limb * 0.95;
-          s += vec3(1.0, 0.36, 0.08) * pow(1.0 - mu, 4.0) * 0.8;        // the bright thin edge of its atmosphere
-          solid = near * smoothstep(1.0, 0.994, x); c += s * solid;
-        }
-        // the corona: streamers that reach out unevenly and drift
-        vec2 d = vP / max(r, 1e-4);
-        float o = max(x - 1.0, 0.0);
-        float str = fbm3(vec3(d * 2.6, o * 0.5 - uTime * 0.05)) * 0.75 + fbm3(vec3(d * 9.0, o * 0.9 - uTime * 0.12)) * 0.45;
-        float cor = exp(-o * mix(3.6, 1.5, smoothstep(0.35, 0.8, str))) * smoothstep(0.985, 0.998, x) * near;
-        c += mix(vec3(1.0, 0.3, 0.06), vec3(1.0, 0.72, 0.4), exp(-o * 5.0)) * cor * (0.3 + str) * 0.6;
-        // seen from far off: a white point, soft glare, two hair-thin spikes and a film lens streak
-        float far = 1.0 - near, fl = 0.96 + 0.04 * sin(uTime * 2.3);
-        c += vec3(1.0, 0.95, 0.88) * (0.00016 / (r * r + 0.00002)) * fl * far;
-        c += vec3(1.0, 0.66, 0.36) * (exp(-r * 9.0) * 0.13 + exp(-r * 3.4) * 0.028);
-        vec2 q = mat2(0.913, 0.408, -0.408, 0.913) * vP;
-        float sp = exp(-abs(q.y) * 900.0) * exp(-abs(q.x) * 8.0) + exp(-abs(q.x) * 900.0) * exp(-abs(q.y) * 8.0);
-        c += vec3(1.0, 0.9, 0.8) * sp * 0.45 * far;
-        c += vec3(0.42, 0.6, 1.0) * (exp(-abs(vP.y) * 300.0) * exp(-abs(vP.x) * 1.9) * 0.3 * (1.0 - solid * 0.75) + exp(-abs(vP.y) * 40.0) * exp(-abs(vP.x) * 2.6) * 0.05);
-        c *= smoothstep(1.6, 0.9, r) * uAmt;                          // everything has faded before the edge of the sheet
-        gl_FragColor = vec4(c, solid * uAmt); }`,
-    transparent: true, depthWrite: false, depthTest: false, toneMapped: false,
-    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-  }));
-  you.renderOrder = 20; you.frustumCulled = false;
-  scene.add(you);
+  // the sun, as real footage: its edge for the opening titles, an eruption for the long pull back, and the glare
+  // it shrinks to when it is only one star among the others. SUN is its radius in this scene's units.
+  const SUN = 0.324, sunrise = makeSunrise(), leaving = makeLeaving(SUN), glare = makeGlare(0.4);
+  scene.add(sunrise.mesh, leaving.mesh, glare.mesh);
 
   // ---------------------------------------------------------------- the constellation
   const con = new THREE.Group();
@@ -214,11 +184,11 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   }
 
   /** How far the words stand off from their star, so the glare never covers the first letter. */
-  const gap = (n: StarNode) => (n.text.fontSize as number) * 1.05 + 0.16;
+  const gap = (n: StarNode) => (n.text.fontSize as number) * 1.05 + 0.16 + Math.max(0, ((n.glow.material as THREE.ShaderMaterial).uniforms.uSize.value as number) - 1.5) * 0.13;
 
   // ---------------------------------------------------------------- camera rig: orbit a target, drift, follow the pointer a little
   const camUp = new THREE.Vector3(), camRight = new THREE.Vector3(), tmpW = new THREE.Vector3(), tmpO = new THREE.Vector3();
-  const rig = { target: new THREE.Vector3(0, 0, 0), dist: 12, yaw: 0.35, pitch: 0.12, drift: 1, fov: 50 };
+  const rig = { target: new THREE.Vector3(0, 0, 0), dist: 12, yaw: 0.35, pitch: 0.12, drift: 1, fov: 50, offset: 1 };
   const pointer = new THREE.Vector2(), ps = new THREE.Vector2();
   addEventListener("pointermove", (e) => pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
@@ -235,15 +205,16 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   let w = 1, h = 1;
   function resize() { w = canvas.clientWidth; h = canvas.clientHeight; renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; }
   new ResizeObserver(resize).observe(canvas); resize();
+  const keep = pace(DPR, (r) => { renderer.setPixelRatio(r); setDots(r); resize(); });
 
   const clock = new THREE.Timer();
   const listeners: ((t: number, dt: number) => void)[] = [];
   let running = true;
   const loop = (now: number) => {
     clock.update(now);
-    const dt = Math.min(clock.getDelta(), 0.05), t = clock.getElapsed();
+    const real = clock.getDelta(), dt = Math.min(real, 0.05), t = clock.getElapsed(); keep.frame(real);
     stars.update(t);
-    galaxy.update(t); (you.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
+    galaxy.update(t);
     trail.update(dt);
     ps.lerp(reduce.matches ? new THREE.Vector2() : pointer, 0.04);
     if (!reduce.matches) rig.yaw += dt * 0.012 * rig.drift;
@@ -253,11 +224,12 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
       rig.target.y + Math.sin(pitch) * rig.dist,
       rig.target.z + Math.cos(yaw) * Math.cos(pitch) * rig.dist,
     );
-    // shift the picture beside the text (desktop) or above it (phone), without changing the zoom
+    // shift the picture beside the text (desktop) or above it (phone)
     const portrait = camera.aspect < 0.8;
-    const ox = portrait ? 0 : 0.12, oy = portrait ? 0.16 : 0;
+    const ox = portrait ? 0 : 0.12 * rig.offset, oy = portrait ? 0.23 * rig.offset : 0;
     const base = rig.fov * (portrait ? 1.3 : 1);
-    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(base) / 2) / (1 + 2 * oy)));
+    // on a phone the picture also comes closer as it moves up out of the way of the words
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(base) / 2) * (1 + 2 * oy)) / Math.pow(portrait ? 1 + 0.32 * rig.offset : 1, 2)));
     camera.setViewOffset(w * (1 + 2 * ox), h * (1 + 2 * oy), 0, 2 * oy * h, w, h);
     camera.updateProjectionMatrix();
     camera.lookAt(rig.target);
@@ -269,14 +241,19 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
     // placed down beneath it. Labels ease to their new place and ease back when the stars part.
     camUp.setFromMatrixColumn(camera.matrixWorld, 1); camRight.setFromMatrixColumn(camera.matrixWorld, 0);
     const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-    const items: { i: number; x: number; y: number; w: number; h: number; wpp: number }[] = [];
+    const items: { i: number; x: number; y: number; w: number; h: number; wpp: number }[] = [], side = nodes.map((n) => gap(n) * k), drop = nodes.map(() => 0);
     nodes.forEach((n, i) => {
       n.group.getWorldPosition(tmpW);
       const p = project(tmpW); if (!p.visible) return;
-      const wpp = (2 * camera.position.distanceTo(tmpW) * tanH) / h;        // world units per screen pixel there
+      const wpp = (2 * camera.position.distanceTo(tmpW) * tanH) / (h * (1 + 2 * oy));        // world units per screen pixel there
       const bb = (n.text as unknown as { textRenderInfo?: { blockBounds: number[] } }).textRenderInfo?.blockBounds;
       const wpx = bb ? ((bb[2] - bb[0]) * k) / wpp : 220, hpx = bb ? ((bb[3] - bb[1]) * k) / wpp : 18;
-      items.push({ i, x: p.x + (gap(n) * k) / wpp, y: p.y, w: wpx + 10, h: Math.max(12, hpx) + 6, wpp });
+      // words go to the right of their star. If they would run off the edge of the screen they go to the left instead,
+      // and if they don't fit there either, underneath
+      const g = (gap(n) * k) / wpp; let x = p.x + g, y = p.y;
+      if (x + wpx > w - 8) { if (p.x - g - wpx >= 8) x = p.x - g - wpx; else { x = Math.max(8, w - 8 - wpx); y += g * 0.9; } }
+      side[i] = (x - p.x) * wpp; drop[i] = (y - p.y) * wpp;
+      items.push({ i, x, y, w: wpx + 10, h: Math.max(12, hpx) + 6, wpp });
     });
     items.sort((a, b) => a.y - b.y);
     const placed: typeof items = [], push = nodes.map(() => 0);
@@ -292,14 +269,15 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
     nodes.forEach((n, i) => {
       (n.glow.material as THREE.ShaderMaterial).uniforms.uTime.value = t + n.pos.x;
       n.text.quaternion.copy(con.quaternion).invert().multiply(camera.quaternion); n.text.scale.setScalar(k);
-      n.dy = (n.dy ?? 0) + (push[i] - (n.dy ?? 0)) * Math.min(1, dt * 6);
+      n.dy = (n.dy ?? 0) + (push[i] + drop[i] - (n.dy ?? 0)) * Math.min(1, dt * 6); n.dx = (n.dx ?? side[i]) + (side[i] - (n.dx ?? side[i])) * Math.min(1, dt * 6);
       // the label's offset, along the screen's down direction, written in the star's own space
       n.group.getWorldPosition(tmpW);
-      tmpO.copy(tmpW).addScaledVector(camUp, -n.dy).addScaledVector(camRight, gap(n) * k);   // always to the star's right as you see it
+      tmpO.copy(tmpW).addScaledVector(camUp, -n.dy).addScaledVector(camRight, n.dx);
       n.group.worldToLocal(tmpO);
       n.text.position.copy(tmpO);
     });
     listeners.forEach((f) => f(t, dt));
+    leaving.update(); sunrise.setAspect(camera.aspect); glare.update();
     composer.render(dt);
   };
   renderer.setAnimationLoop(loop);
@@ -310,9 +288,11 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   }
 
   return {
-    renderer, scene, camera, rig, con, nodes, links, sky, stars, addNode, galaxy, you, starsDim: stars.dim, skyDim: (sky.material as THREE.ShaderMaterial).uniforms.uDim, link, rise, ignite, flare, remove, clear, trail, project,
+    renderer, scene, camera, rig, con, nodes, links, sky, stars, addNode, galaxy, sunrise, leaving, glare, SUN, starsDim: stars.dim, skyDim: (sky.material as THREE.ShaderMaterial).uniforms.uDim, link, rise, ignite, flare, remove, clear, trail, project,
     onFrame: (f: (t: number, dt: number) => void) => listeners.push(f),
-    pause(p: boolean) { if (p === !running) return; running = !p; renderer.setAnimationLoop(p ? null : loop); },
+    pause(p: boolean) { if (p === !running) return; running = !p; renderer.setAnimationLoop(p ? null : loop); if (!p) keep.rest(); },
+    /** The page has finished loading: start judging the speed from here. */
+    rest() { keep.rest(); },
     snapshot() { composer.render(0); return renderer.domElement.toDataURL("image/jpeg", 0.92); },
   };
 }
@@ -335,7 +315,7 @@ function makeStars() {
   g.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
   g.setAttribute("aCol", new THREE.BufferAttribute(col, 3));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uPx: { value: Math.min(devicePixelRatio, 1.5) }, uDim: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uPx: dots(1.5), uDim: { value: 1 } },
     vertexShader: `attribute float aSeed, aSize; attribute vec3 aCol; uniform float uTime, uPx; varying float vA; varying vec3 vC;
       void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
         vA = (0.75 + 0.25 * sin(uTime * (1.0 + aSeed * 3.0) + aSeed * 40.0)) * min(1.0, aSize * 0.7); vC = aCol;
@@ -358,7 +338,7 @@ function makeTrail() {
   g.setAttribute("aLife", new THREE.BufferAttribute(life, 1));
   g.setAttribute("aCol", new THREE.BufferAttribute(col, 3));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uPx: { value: Math.min(devicePixelRatio, 1.5) } },
+    uniforms: { uPx: dots(1.5) },
     vertexShader: `attribute float aLife; attribute vec3 aCol; uniform float uPx; varying float vL; varying vec3 vC;
       void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv; vL = aLife; vC = aCol;
         gl_PointSize = (1.2 + 3.0 * aLife) * uPx * (5.0 / -mv.z); }`,
@@ -453,7 +433,7 @@ function makeGalaxy() {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("aCol", new THREE.BufferAttribute(col, 3)); g.setAttribute("aRnd", new THREE.BufferAttribute(rnd, 2));
     const pts = new THREE.Points(g, new THREE.ShaderMaterial({
-      uniforms: { uAmt: amt, uTime: time, uPx: { value: Math.min(devicePixelRatio, 1.75) } },
+      uniforms: { uAmt: amt, uTime: time, uPx: dots(1.75) },
       vertexShader: `attribute vec3 aCol; attribute vec2 aRnd; uniform float uAmt, uTime, uPx; varying vec3 vC; varying float vA;
         void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
           float s = (1.1 + aRnd.y * 5.0) * uPx * 900.0 / -mv.z;                            // smaller than a pixel: dimmer, not smaller, so nothing crawls
