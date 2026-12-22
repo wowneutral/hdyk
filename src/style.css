@@ -297,3 +297,14 @@ a.cta { display: inline-flex; align-items: center; text-decoration: none; }
 #card .name b { display: inline-block; font-weight: 400; will-change: transform, opacity, filter; }
 #card .rule { width: min(380px, 56vw); height: 1px; background: linear-gradient(90deg, transparent, #fff 20%, #fff 80%, transparent); transform: scaleX(0); }
 @media (max-width: 640px) { #card .name { font-size: 17vw; } }
+
+/* "More below": shown only while the story panel has text out of sight under it */
+.more {
+  position: fixed; z-index: 11; left: var(--pad); bottom: 14px; padding: 8px 16px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92); color: #000; font: 400 15px/1 var(--text);
+  opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity 0.4s, transform 0.4s;
+}
+.more.on { opacity: 1; transform: none; pointer-events: auto; animation: more-bob 2.4s ease-in-out infinite; }
+@keyframes more-bob { 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .more.on { animation: none; } }
+body.cinema .more { display: none; }
