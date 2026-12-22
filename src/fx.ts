@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 import {
-  BloomEffect, Effect, EffectAttribute, EffectComposer, EffectPass, FXAAEffect,
+  BloomEffect, Effect, EffectAttribute, EffectComposer, EffectPass, SMAAEffect, SMAAPreset, EdgeDetectionMode,
   Pass, ToneMappingEffect, ToneMappingMode, VignetteEffect,
 } from "postprocessing";
 
@@ -190,14 +190,17 @@ export function buildFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camer
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   const split = new SplitRenderPass(scene, camera);
   composer.addPass(split);
-  const bloom = new BloomEffect({ luminanceThreshold: 0.85, luminanceSmoothing: 0.35, intensity: 1.25, mipmapBlur: true, radius: 0.72, resolutionScale: 0.5 });
+  const bloom = new BloomEffect({ luminanceThreshold: 0.85, luminanceSmoothing: 0.35, intensity: 0.95, mipmapBlur: true, radius: 0.72, resolutionScale: 0.5 });
   composer.addPass(new EffectPass(camera, bloom));
   const dream = new DreamEffect(); const dreamPass = new EffectPass(camera, dream); composer.addPass(dreamPass);
   const ink = new InkEffect(); const inkPass = new EffectPass(camera, ink); composer.addPass(inkPass);
   const vat = new VatEffect(); const vatPass = new EffectPass(camera, vat); composer.addPass(vatPass);
   const vignette = new VignetteEffect({ offset: 0.28, darkness: 0.72 });
   const grade = new GradeEffect();
-  composer.addPass(new EffectPass(camera, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), grade, vignette, new FXAAEffect()));
+  composer.addPass(new EffectPass(camera, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), grade, vignette));
+  // smoothing jagged edges has to come last, in a pass of its own: it reads the finished picture. Sharing a pass
+  // made it read the raw one, and paint unlit pixels back in around everything bright.
+  composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM, edgeDetectionMode: EdgeDetectionMode.COLOR })));
 
   const u = (e: Effect, n = "uAmount") => e.uniforms.get(n)!;
   const amounts = { dream: u(dream), ink: u(ink), vat: u(vat), glitch: u(vat, "uGlitch"), scan: u(vat, "uScan") };
