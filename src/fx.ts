@@ -3,8 +3,8 @@
 
 import * as THREE from "three";
 import {
-  BlendFunction, BloomEffect, Effect, EffectAttribute, EffectComposer, EffectPass, FXAAEffect,
-  NoiseEffect, Pass, ToneMappingEffect, ToneMappingMode, VignetteEffect,
+  BloomEffect, Effect, EffectAttribute, EffectComposer, EffectPass, FXAAEffect,
+  Pass, ToneMappingEffect, ToneMappingMode, VignetteEffect,
 } from "postprocessing";
 
 const HASH = /* glsl */ `
@@ -50,6 +50,30 @@ class DreamEffect extends Effect {
         pastel += vec3(1.0, 0.58, 0.42) * leak;
         outputColor = vec4(mix(inputColor.rgb, pastel, uAmount), inputColor.a);
       }`, { attributes: EffectAttribute.CONVOLUTION, uniforms: new Map([["uAmount", new THREE.Uniform(0)]]) });
+  }
+}
+
+/**
+ * The film stock. A gentle S-curve, shadows pushed a little towards teal and highlights towards amber, blacks
+ * lifted a touch the way a print never reaches true black, and fine grain that sits in the mid tones.
+ */
+export class GradeEffect extends Effect {
+  constructor(shadow = new THREE.Vector3(-0.012, 0.004, 0.022), high = new THREE.Vector3(0.03, 0.01, -0.025)) {
+    super("GradeEffect", /* glsl */ `
+      uniform float uAmount; uniform vec3 uShadow, uHigh;
+      ${HASH}
+      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+        // work in a perceptual space (roughly gamma 2), where a curve and a tint behave the way the eye expects
+        vec3 v = sqrt(clamp(inputColor.rgb, 0.0, 1.0));
+        float l = dot(v, vec3(0.2126, 0.7152, 0.0722));
+        v = mix(v, v * v * (3.0 - 2.0 * v), 0.22 * uAmount);
+        v *= 1.0 + (uShadow * (1.0 - smoothstep(0.05, 0.5, l)) + uHigh * smoothstep(0.45, 1.0, l)) * 2.0 * uAmount;
+        v = mix(vec3(0.022, 0.02, 0.024) * uAmount, vec3(1.0), v);
+        float g = h12(uv * resolution + fract(time * 7.13) * 431.7) - 0.5;
+        v += g * 0.035 * (0.3 + l * (1.0 - l) * 2.4) * uAmount;
+        vec3 c = max(v, 0.0); c *= c;
+        outputColor = vec4(c, inputColor.a);
+      }`, { uniforms: new Map<string, THREE.Uniform>([["uAmount", new THREE.Uniform(1)], ["uShadow", new THREE.Uniform(shadow)], ["uHigh", new THREE.Uniform(high)]]) });
   }
 }
 
@@ -171,16 +195,17 @@ export function buildFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camer
   const dream = new DreamEffect(); const dreamPass = new EffectPass(camera, dream); composer.addPass(dreamPass);
   const ink = new InkEffect(); const inkPass = new EffectPass(camera, ink); composer.addPass(inkPass);
   const vat = new VatEffect(); const vatPass = new EffectPass(camera, vat); composer.addPass(vatPass);
-  const noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
-  noise.blendMode.opacity.value = 0.1;
   const vignette = new VignetteEffect({ offset: 0.28, darkness: 0.72 });
-  composer.addPass(new EffectPass(camera, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), vignette, noise, new FXAAEffect()));
+  const grade = new GradeEffect();
+  composer.addPass(new EffectPass(camera, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), grade, vignette, new FXAAEffect()));
 
   const u = (e: Effect, n = "uAmount") => e.uniforms.get(n)!;
   const amounts = { dream: u(dream), ink: u(ink), vat: u(vat), glitch: u(vat, "uGlitch"), scan: u(vat, "uScan") };
   return {
-    composer, split, bloom, vignette, amounts,
+    composer, split, bloom, vignette, grade, amounts,
     setSize(w: number, h: number) { composer.setSize(w, h); },
+    /** Run every lens effect once, so their shaders are compiled now instead of stalling a frame later. */
+    warm() { dreamPass.enabled = inkPass.enabled = vatPass.enabled = true; composer.render(0.016); dreamPass.enabled = inkPass.enabled = vatPass.enabled = false; },
     /** Turn off passes whose effect is at zero. */
     update() {
       dreamPass.enabled = amounts.dream.value > 0.001;
