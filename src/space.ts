@@ -3,8 +3,9 @@
 
 import * as THREE from "three";
 import gsap from "gsap";
-import { BloomEffect, EffectComposer, EffectPass, FXAAEffect, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
+import { BloomEffect, EffectComposer, EdgeDetectionMode, EffectPass, SMAAEffect, SMAAPreset, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { GradeEffect } from "./fx";
+import { NOISE } from "./room";
 import { Text } from "troika-three-text";
 import labelFont from "@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff?url";
 import labelBold from "@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff?url";
@@ -52,27 +53,48 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   // ---------------------------------------------------------------- the galaxy, for the long zoom out after "I think"
   const galaxy = makeGalaxy();
   scene.add(galaxy.points);
-  // the one light left: you
+  // the one light left: you. A star close enough to see its surface, that shrinks to a point as you leave it.
   const you = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
-    uniforms: { uAmt: { value: 0 }, uTime: { value: 0 }, uScale: { value: 1 } },
-    vertexShader: `uniform float uScale; varying vec2 vUv; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0,0.0,0.0,1.0); float s = -mv.z * 0.9 * uScale; mv.xy += position.xy * s; gl_Position = projectionMatrix * mv; }`,
-    // a real star seen through a lens: a white-hot point, a streaky warm corona, a wide soft halo,
-    // two thin diffraction spikes, and the faint blue horizontal streak an anamorphic film lens throws
-    fragmentShader: `uniform float uAmt, uTime; varying vec2 vUv;
-      void main(){ vec2 p = vUv - 0.5; float r = length(p), a = atan(p.y, p.x);
-        float flick = 0.94 + 0.04 * sin(uTime * 2.3) + 0.02 * sin(uTime * 5.7 + 1.0);
-        float core = smoothstep(0.006, 0.0, r) * 4.0 + 0.00009 / (r * r + 0.000012) * flick;
-        float st = 0.5 + 0.5 * sin(a * 29.0 + 2.0 * sin(a * 7.0 + uTime * 0.25));
-        float corona = exp(-r * 22.0) * 0.5 * mix(0.55, 1.0, st * st) * flick;
-        float halo = exp(-r * 6.0) * 0.09 + exp(-r * 2.2) * 0.025;
-        float ca = cos(0.42), sa = sin(0.42); vec2 q = vec2(ca * p.x - sa * p.y, sa * p.x + ca * p.y);
-        float spikes = (exp(-abs(q.y) * 1400.0) * exp(-abs(q.x) * 7.0) + exp(-abs(q.x) * 1400.0) * exp(-abs(q.y) * 7.0)) * 0.6;
-        float ana = exp(-abs(p.y) * 380.0) * exp(-abs(p.x) * 2.6) * 0.32 + exp(-abs(p.y) * 60.0) * exp(-abs(p.x) * 5.0) * 0.05;
-        vec3 c = vec3(1.0, 0.97, 0.92) * core + vec3(1.0, 0.74, 0.44) * corona + vec3(1.0, 0.6, 0.32) * halo
-               + vec3(1.0, 0.9, 0.8) * spikes + vec3(0.45, 0.62, 1.0) * ana;
-        float edge = smoothstep(0.5, 0.38, max(abs(p.x), abs(p.y)));
-        c *= edge * uAmt; gl_FragColor = vec4(c, clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0)); }`,
-    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    uniforms: { uAmt: { value: 0 }, uTime: { value: 0 }, uScale: { value: 1 }, uDisc: { value: 0.012 } },
+    vertexShader: `uniform float uScale; varying vec2 vP; void main(){ vP = (uv - 0.5) * 3.2; vec4 mv = modelViewMatrix * vec4(0.0,0.0,0.0,1.0); float s = -mv.z * 0.9 * uScale; mv.xy += position.xy * s * 3.2; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uAmt, uTime, uDisc; varying vec2 vP; ${NOISE}
+      // boiling gas: noise that is pushed around by more noise, on the curved face of the ball
+      float boil(vec3 n, float f, float t){ vec3 q = n * f; q += 1.4 * vec3(fbm3(q + t), fbm3(q + 4.1 - t), fbm3(q + 9.7)); return fbm3(q); }
+      void main(){
+        float r = length(vP), R = uDisc, x = r / R; vec3 c = vec3(0.0); float solid = 0.0;
+        float near = smoothstep(0.02, 0.12, R);                       // how much of a ball it is, rather than a point
+        if (near > 0.001 && x < 1.0) {
+          vec3 n = vec3(vP / R, sqrt(1.0 - x * x));
+          float a = uTime * 0.02; n.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * n.xz;
+          float big = boil(n, 2.2, uTime * 0.03), fine = boil(n + 3.0, 11.0, uTime * 0.07);
+          float heat = big * 0.62 + fine * 0.5;
+          float spot = smoothstep(0.36, 0.27, big);
+          float mu = sqrt(1.0 - x * x), limb = 0.28 + 0.72 * pow(mu, 0.55);
+          vec3 s = mix(vec3(0.62, 0.075, 0.008), vec3(1.0, 0.34, 0.05), smoothstep(0.4, 0.58, heat));
+          s = mix(s, vec3(1.0, 0.78, 0.38), smoothstep(0.56, 0.72, heat));
+          s += vec3(1.0, 0.7, 0.35) * pow(smoothstep(0.56, 0.78, heat), 2.0) * 1.1;
+          s *= 1.0 - 0.8 * spot; s *= limb * 0.95;
+          s += vec3(1.0, 0.36, 0.08) * pow(1.0 - mu, 4.0) * 0.8;        // the bright thin edge of its atmosphere
+          solid = near * smoothstep(1.0, 0.994, x); c += s * solid;
+        }
+        // the corona: streamers that reach out unevenly and drift
+        vec2 d = vP / max(r, 1e-4);
+        float o = max(x - 1.0, 0.0);
+        float str = fbm3(vec3(d * 2.6, o * 0.5 - uTime * 0.05)) * 0.75 + fbm3(vec3(d * 9.0, o * 0.9 - uTime * 0.12)) * 0.45;
+        float cor = exp(-o * mix(3.6, 1.5, smoothstep(0.35, 0.8, str))) * smoothstep(0.985, 0.998, x) * near;
+        c += mix(vec3(1.0, 0.3, 0.06), vec3(1.0, 0.72, 0.4), exp(-o * 5.0)) * cor * (0.3 + str) * 0.6;
+        // seen from far off: a white point, soft glare, two hair-thin spikes and a film lens streak
+        float far = 1.0 - near, fl = 0.96 + 0.04 * sin(uTime * 2.3);
+        c += vec3(1.0, 0.95, 0.88) * (0.00016 / (r * r + 0.00002)) * fl * far;
+        c += vec3(1.0, 0.66, 0.36) * (exp(-r * 9.0) * 0.13 + exp(-r * 3.4) * 0.028);
+        vec2 q = mat2(0.913, 0.408, -0.408, 0.913) * vP;
+        float sp = exp(-abs(q.y) * 900.0) * exp(-abs(q.x) * 8.0) + exp(-abs(q.x) * 900.0) * exp(-abs(q.y) * 8.0);
+        c += vec3(1.0, 0.9, 0.8) * sp * 0.45 * far;
+        c += vec3(0.42, 0.6, 1.0) * (exp(-abs(vP.y) * 300.0) * exp(-abs(vP.x) * 1.9) * 0.3 * (1.0 - solid * 0.75) + exp(-abs(vP.y) * 40.0) * exp(-abs(vP.x) * 2.6) * 0.05);
+        c *= smoothstep(1.6, 0.9, r) * uAmt;                          // everything has faded before the edge of the sheet
+        gl_FragColor = vec4(c, solid * uAmt); }`,
+    transparent: true, depthWrite: false, depthTest: false, toneMapped: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   }));
   you.renderOrder = 20; you.frustumCulled = false;
   scene.add(you);
@@ -191,8 +213,11 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
     con.rotation.set(0, 0, 0);
   }
 
+  /** How far the words stand off from their star, so the glare never covers the first letter. */
+  const gap = (n: StarNode) => (n.text.fontSize as number) * 1.05 + 0.16;
+
   // ---------------------------------------------------------------- camera rig: orbit a target, drift, follow the pointer a little
-  const camUp = new THREE.Vector3(), tmpW = new THREE.Vector3(), tmpO = new THREE.Vector3();
+  const camUp = new THREE.Vector3(), camRight = new THREE.Vector3(), tmpW = new THREE.Vector3(), tmpO = new THREE.Vector3();
   const rig = { target: new THREE.Vector3(0, 0, 0), dist: 12, yaw: 0.35, pitch: 0.12, drift: 1, fov: 50 };
   const pointer = new THREE.Vector2(), ps = new THREE.Vector2();
   addEventListener("pointermove", (e) => pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
@@ -202,7 +227,10 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new BloomEffect({ luminanceThreshold: 0.75, luminanceSmoothing: 0.2, intensity: 1.1, mipmapBlur: true, radius: 0.7, resolutionScale: 0.5 });
-  composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.35, darkness: 0.55 }), new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new GradeEffect(new THREE.Vector3(-0.015, 0.0, 0.03), new THREE.Vector3(0.02, 0.01, -0.01)), new FXAAEffect()));
+  composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.35, darkness: 0.55 }), new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new GradeEffect(new THREE.Vector3(-0.015, 0.0, 0.03), new THREE.Vector3(0.02, 0.01, -0.01))));
+  // smoothing jagged edges has to come last, in a pass of its own: it reads the finished picture. Sharing a pass
+  // made it read the raw one, and paint unlit pixels back in around everything bright.
+  composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM, edgeDetectionMode: EdgeDetectionMode.COLOR })));
 
   let w = 1, h = 1;
   function resize() { w = canvas.clientWidth; h = canvas.clientHeight; renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; }
@@ -233,12 +261,13 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
     camera.setViewOffset(w * (1 + 2 * ox), h * (1 + 2 * oy), 0, 2 * oy * h, w, h);
     camera.updateProjectionMatrix();
     camera.lookAt(rig.target);
+    sky.position.copy(camera.position);      // the sky is infinitely far away: it never slides or runs out
     // labels keep a readable size on screen however far back the camera pulls
     const k = Math.max(1, rig.dist / 12) * (camera.aspect < 0.8 ? 0.5 : 1);
     // stars that land on the same patch of sky would print their words on top of each other. Measure each
     // label on screen, go down the screen from the top, and push any label that would cover one already
     // placed down beneath it. Labels ease to their new place and ease back when the stars part.
-    camUp.setFromMatrixColumn(camera.matrixWorld, 1);
+    camUp.setFromMatrixColumn(camera.matrixWorld, 1); camRight.setFromMatrixColumn(camera.matrixWorld, 0);
     const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
     const items: { i: number; x: number; y: number; w: number; h: number; wpp: number }[] = [];
     nodes.forEach((n, i) => {
@@ -247,7 +276,7 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
       const wpp = (2 * camera.position.distanceTo(tmpW) * tanH) / h;        // world units per screen pixel there
       const bb = (n.text as unknown as { textRenderInfo?: { blockBounds: number[] } }).textRenderInfo?.blockBounds;
       const wpx = bb ? ((bb[2] - bb[0]) * k) / wpp : 220, hpx = bb ? ((bb[3] - bb[1]) * k) / wpp : 18;
-      items.push({ i, x: p.x + (0.22 * k) / wpp, y: p.y, w: wpx + 10, h: Math.max(12, hpx) + 6, wpp });
+      items.push({ i, x: p.x + (gap(n) * k) / wpp, y: p.y, w: wpx + 10, h: Math.max(12, hpx) + 6, wpp });
     });
     items.sort((a, b) => a.y - b.y);
     const placed: typeof items = [], push = nodes.map(() => 0);
@@ -262,13 +291,13 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
     }
     nodes.forEach((n, i) => {
       (n.glow.material as THREE.ShaderMaterial).uniforms.uTime.value = t + n.pos.x;
-      n.text.quaternion.copy(camera.quaternion); n.text.scale.setScalar(k);
+      n.text.quaternion.copy(con.quaternion).invert().multiply(camera.quaternion); n.text.scale.setScalar(k);
       n.dy = (n.dy ?? 0) + (push[i] - (n.dy ?? 0)) * Math.min(1, dt * 6);
       // the label's offset, along the screen's down direction, written in the star's own space
       n.group.getWorldPosition(tmpW);
-      tmpO.copy(tmpW).addScaledVector(camUp, -n.dy);
+      tmpO.copy(tmpW).addScaledVector(camUp, -n.dy).addScaledVector(camRight, gap(n) * k);   // always to the star's right as you see it
       n.group.worldToLocal(tmpO);
-      n.text.position.set(0.22 * k + tmpO.x, tmpO.y, tmpO.z);
+      n.text.position.copy(tmpO);
     });
     listeners.forEach((f) => f(t, dt));
     composer.render(dt);
@@ -349,11 +378,11 @@ function makeTrail() {
         d.randomDirection().multiplyScalar(speed * (0.3 + Math.random()));
         vel.set([d.x, d.y, d.z], j * 3); life[j] = 1; col.set([c.r, c.g, c.b], j * 3);
       }
-      active = 120;
+      active = 4;             // seconds, not frames: on a fast screen a frame count ran out while sparks were still flying
     },
     update(dt: number) {
       if (active <= 0) return;            // nothing in flight: skip the work
-      active--;
+      active -= dt;
       for (let i = 0; i < N; i++) {
         if (life[i] <= 0) continue;
         life[i] = Math.max(0, life[i] - dt * 0.8);
@@ -364,104 +393,76 @@ function makeTrail() {
   };
 }
 
-// ---------------------------------------------------------------- a spiral galaxy: you live two thirds of the way out
-// Two layers. The light of a hundred billion stars too far apart to see one by one is a shader on a flat disc:
-// a barred core, two main arms and two fainter ones wound on a logarithmic spiral, clumped with noise, dark
-// dust lanes along the inside edge of each arm, blue young stars in the arms and pink glowing gas clouds.
-// Over it, points for the nearer stars, faint, so it sparkles without looking like grains of sand.
-
-const GAL_NOISE = /* glsl */ `
-float h12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(h12(i), h12(i + vec2(1, 0)), f.x), mix(h12(i + vec2(0, 1)), h12(i + vec2(1, 1)), f.x), f.y); }
-float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * n2(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; a *= 0.5; } return s; }
-`;
+// ---------------------------------------------------------------- the Milky Way from above, and you two thirds of the way out
+// The picture is the map-accurate Milky Way painted by Robert Hurt for NASA/JPL-Caltech and ESO. It is laid flat
+// and split into stacked sheets, the bright core thicker than the arms, so it has depth as the camera swings
+// over it. On top are stars placed by reading the picture: more where it is brighter, in the colour it has there.
 
 function makeGalaxy() {
-  const N = 60000, R = 900, CENTER = new THREE.Vector3(-560, -40, -120);
-  const group = new THREE.Group();
-  const amt = { value: 0 };
+  const CENTER = new THREE.Vector3(-560, -40, -120), UP = new THREE.Vector3(0, 1, 0);
+  // in the picture the Sun is 0.228 of its width below the centre, so size and turn it to put that spot on you
+  const out = new THREE.Vector2(-CENTER.x, -CENTER.z), SIZE = out.length() / 0.228;
+  const group = new THREE.Group(), amt = { value: 0 }, time = { value: 0 };
+  group.position.copy(CENTER);
+  const tilt = new THREE.Group();
+  const toYou = CENTER.clone().negate().normalize();
+  const flat = new THREE.Vector3(toYou.x, 0, toYou.z).normalize();
+  const ax = new THREE.Vector3().crossVectors(UP, flat).normalize(), ny = new THREE.Vector3().crossVectors(toYou, ax).normalize();
+  tilt.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax, ny, toYou));    // local +z points at you
+  group.add(tilt);
+  const tex = new THREE.TextureLoader().load(`${BASE}tex/milkyway_4k.jpg`, (t) => addStars(t.image as HTMLImageElement));
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
 
-  // the disc of light
-  const disc = new THREE.Mesh(new THREE.PlaneGeometry(R * 2.6, R * 2.6), new THREE.ShaderMaterial({
-    uniforms: { uAmt: amt, uTime: { value: 0 } },
-    vertexShader: `varying vec2 vP; void main(){ vP = (uv - 0.5) * vec2(2.6, -2.6); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float uAmt, uTime; varying vec2 vP; ${GAL_NOISE}
-      void main(){
-        if (uAmt <= 0.001) discard;
-        float r = length(vP);
-        if (r > 1.3) discard;
-        float spin = uTime * 0.02 * (0.3 / (r + 0.3));                // the inside turns faster
-        vec2 p = mat2(cos(spin), -sin(spin), sin(spin), cos(spin)) * vP;
-        float th = atan(p.y, p.x);
-        float warp = (fbm(p * 3.0) - 0.5) * 0.9;
-        float psi = th - 2.1 * log(max(r, 0.02) / 0.1) + warp;
-        float fine = fbm(p * 5.0 + 1.7);
-        float major = pow(0.5 + 0.5 * cos(2.0 * psi), 7.0), minor = pow(0.5 + 0.5 * cos(2.0 * psi + 3.14159 + fine), 9.0) * 0.45;
-        float arms = (major + minor) * smoothstep(0.08, 0.3, r);
-        float clump = 0.45 + 0.9 * fbm(p * 9.0 + 3.1);
-        float disk = exp(-r / 0.27) * smoothstep(1.2, 0.5, r);
-        float bulge = exp(-pow(r / 0.07, 2.0)) * 1.8 + exp(-r / 0.1) * 0.35;
-        vec2 b = mat2(cos(0.5), -sin(0.5), sin(0.5), cos(0.5)) * p;
-        float bar = exp(-(pow(b.x / 0.2, 2.0) + pow(b.y / 0.065, 2.0))) * 0.8;
-        float dust = pow(0.5 + 0.5 * cos(2.0 * (psi + 0.16)), 18.0) * smoothstep(0.07, 0.22, r) * smoothstep(1.0, 0.35, r);
-        dust *= 0.5 + 0.7 * fbm(p * 16.0);
-        float knots = smoothstep(0.66, 0.82, fbm(p * 26.0 + 9.0)) * major * smoothstep(0.2, 0.4, r);
-        vec3 old = vec3(1.0, 0.84, 0.64), young = vec3(0.5, 0.66, 1.0), core = vec3(1.0, 0.78, 0.5);
-        vec3 c = old * disk * 0.28 + young * disk * arms * clump * 2.2 + core * (bulge + bar)
-               + vec3(1.0, 0.42, 0.6) * knots * disk * 3.5;
-        c *= 1.0 - clamp(dust, 0.0, 0.85);
-        c *= 0.5 * uAmt;
-        gl_FragColor = vec4(c, 1.0);
-      }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-  }));
-  disc.rotation.x = -Math.PI / 2;
-  disc.position.copy(CENTER);
-  disc.frustumCulled = false;
-  group.add(disc);
-
-  // the nearer stars
-  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N);
-  const c = new THREE.Color();
-  for (let i = 0; i < N; i++) {
-    const core = i < N * 0.18;
-    let x: number, y: number, z: number;
-    if (core) {
-      const r = Math.pow(Math.random(), 2.2) * R * 0.2, a = Math.random() * Math.PI * 2;
-      x = Math.cos(a) * r; z = Math.sin(a) * r * 0.85; y = (Math.random() - 0.5) * R * 0.05 * (1 - r / (R * 0.2));
-      c.setRGB(1.0, 0.8 + Math.random() * 0.12, 0.55 + Math.random() * 0.15);
-    } else {
-      const arm = i % 2, r = R * (0.12 + Math.pow(Math.random(), 1.1) * 0.7);
-      const a = arm * Math.PI + Math.log(r / (R * 0.1)) * 2.1 + (Math.random() - 0.5) * (0.7 + 90 / r);
-      const spread = (Math.random() - 0.5) * R * 0.06;
-      x = Math.cos(a) * r + spread; z = Math.sin(a) * r + spread; y = (Math.random() - 0.5) * R * 0.02;
-      const blue = Math.random();
-      c.setRGB(0.72 + blue * 0.25, 0.8 + blue * 0.15, 1.0);
-    }
-    pos.set([x + CENTER.x, y + CENTER.y, z + CENTER.z], i * 3); col.set([c.r, c.g, c.b], i * 3);
-    size[i] = Math.random() < 0.015 ? 2.6 : 0.7 + Math.random() * 0.8;
+  const LAYERS = 9, geo = new THREE.PlaneGeometry(SIZE, SIZE); geo.rotateX(-Math.PI / 2);
+  for (let i = 0; i < LAYERS; i++) {
+    const h = (i / (LAYERS - 1)) * 2 - 1;
+    const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      uniforms: { tMap: { value: tex }, uAmt: amt, uH: { value: Math.abs(h) } },
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform sampler2D tMap; uniform float uAmt, uH; varying vec2 vUv;
+        void main(){ if (uAmt < 0.002) discard;
+          // the arms are thin, so they live on the middle sheet alone; the sheets above and below carry only the
+          // glow of the core, blurred, which is what gives it a body
+          float mid = step(uH, 0.01), r = length(vUv - 0.5);
+          vec3 c = mix(textureLod(tMap, vUv, 6.5).rgb, texture2D(tMap, vUv).rgb, mid);
+          c = pow(c, vec3(1.35)) * 2.3;                                                 // deeper gaps between the arms
+          float bulge = exp(-r * r * 190.0);
+          float w = mix(bulge * smoothstep(bulge * 1.15, 0.0, uH) * 0.3, 1.0 - 0.35 * bulge, mid);
+          c *= w * smoothstep(0.5, 0.34, r) * (1.0 + 0.9 * exp(-r * r * 300.0));
+          gl_FragColor = vec4(c * uAmt * 1.25, 1.0); }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    }));
+    m.position.y = h * SIZE * 0.022; m.frustumCulled = false; m.renderOrder = 1; tilt.add(m);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  g.setAttribute("aCol", new THREE.BufferAttribute(col, 3));
-  g.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { uAmt: amt, uTime: { value: 0 }, uPx: { value: Math.min(devicePixelRatio, 1.75) }, uCenter: { value: CENTER } },
-    vertexShader: `attribute vec3 aCol; attribute float aSize; uniform float uAmt, uTime, uPx; uniform vec3 uCenter; varying vec3 vC; varying float vA;
-      void main(){
-        vec3 p = position - uCenter;
-        float r = length(p.xz) / 900.0; float ang = -uTime * 0.02 * (0.3 / (r + 0.3));
-        p.xz = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * p.xz;
-        vec4 mv = modelViewMatrix * vec4(p + uCenter, 1.0); gl_Position = projectionMatrix * mv;
-        vC = aCol; vA = uAmt * (0.22 + 0.16 * sin(uTime * 2.0 + position.x));
-        gl_PointSize = clamp(aSize * uPx * 700.0 / -mv.z, 0.5, 2.6 * uPx); }`,
-    fragmentShader: `varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA; gl_FragColor = vec4(vC * a, a); }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  });
-  const points = new THREE.Points(g, mat);
-  points.frustumCulled = false;
-  group.add(points);
-  const discU = (disc.material as THREE.ShaderMaterial).uniforms;
-  return { points: group, amt, center: CENTER, update(t: number) { mat.uniforms.uTime.value = t; discU.uTime.value = t; } };
+
+  function addStars(img: HTMLImageElement) {
+    const S = 512, cv = document.createElement("canvas"); cv.width = cv.height = S;
+    const cx = cv.getContext("2d", { willReadFrequently: true })!; cx.drawImage(img, 0, 0, S, S);
+    const px = cx.getImageData(0, 0, S, S).data, cum = new Float32Array(S * S); let sum = 0;
+    for (let i = 0; i < S * S; i++) { const l = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 765; sum += Math.max(0, l - 0.22) ** 2.2; cum[i] = sum; }
+    const N = 90000, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), rnd = new Float32Array(N * 2);
+    for (let i = 0; i < N; i++) {
+      const t = Math.random() * sum; let lo = 0, hi = S * S - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < t) lo = m + 1; else hi = m; }
+      const u = ((lo % S) + Math.random()) / S - 0.5, v = (Math.floor(lo / S) + Math.random()) / S - 0.5, r = Math.hypot(u, v);
+      const thick = SIZE * (0.004 + 0.028 * Math.exp(-r * r * 160));
+      pos.set([u * SIZE, (Math.random() + Math.random() - 1) * thick, v * SIZE], i * 3);
+      const b = 0.55 + Math.random() * 0.6, mx = Math.max(px[lo * 4], px[lo * 4 + 1], px[lo * 4 + 2], 1);
+      for (let k = 0; k < 3; k++) col[i * 3 + k] = (0.35 + 0.65 * (px[lo * 4 + k] / mx)) * b;
+      rnd.set([Math.random(), Math.pow(Math.random(), 14)], i * 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("aCol", new THREE.BufferAttribute(col, 3)); g.setAttribute("aRnd", new THREE.BufferAttribute(rnd, 2));
+    const pts = new THREE.Points(g, new THREE.ShaderMaterial({
+      uniforms: { uAmt: amt, uTime: time, uPx: { value: Math.min(devicePixelRatio, 1.75) } },
+      vertexShader: `attribute vec3 aCol; attribute vec2 aRnd; uniform float uAmt, uTime, uPx; varying vec3 vC; varying float vA;
+        void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+          float s = (1.1 + aRnd.y * 5.0) * uPx * 900.0 / -mv.z;                            // smaller than a pixel: dimmer, not smaller, so nothing crawls
+          gl_PointSize = clamp(s, 1.2 * uPx, 7.0 * uPx); vC = aCol;
+          vA = uAmt * min(1.0, s / (1.2 * uPx)) * (0.32 + 0.6 * aRnd.y) * (0.85 + 0.15 * sin(uTime * 1.5 + aRnd.x * 40.0)) * smoothstep(20.0, 160.0, -mv.z); }`,
+      fragmentShader: `varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA; gl_FragColor = vec4(vC * a, a); }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    pts.frustumCulled = false; pts.renderOrder = 2; tilt.add(pts);
+  }
+  return { points: group, amt, center: CENTER, update(t: number) { time.value = t; group.visible = amt.value > 0.002; } };
 }
