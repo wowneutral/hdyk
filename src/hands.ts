@@ -71,7 +71,7 @@ export async function buildHands(scene: THREE.Scene, camera: THREE.PerspectiveCa
   }
 
   const loader = new GLTFLoader();
-  const tune = { rot: new THREE.Euler(0, 1.57, 3.14), scale: 19, x: 1.95, y: -0.1, z: 9, curlAxis: new THREE.Vector3(1, 0, 0), curlSign: 1, extra: 0, px: 0.27, py: 1.15, ps: 0.36 };
+  const tune = { rot: new THREE.Euler(0, 1.57, 3.14), scale: 19, x: 1.95, y: -0.1, z: 9, curlAxis: new THREE.Vector3(1, 0, 0), curlSign: 1, extra: 0, px: 0.27, py: 0.84, ps: 0.36 };
 
   async function load(file: string, side: number): Promise<Hand> {
     const g = await loader.loadAsync(`${BASE}models/${file}.glb`);
@@ -118,19 +118,23 @@ export async function buildHands(scene: THREE.Scene, camera: THREE.PerspectiveCa
       time.value = t;
       ps.lerp(pointer, 0.06);
       camera.getWorldDirection(fwd); right.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1);
-      const portrait = camera.aspect < 0.8;
+      const W = innerWidth, H = innerHeight, portrait = W / H < 0.8, unit = H / (2 * tune.z * Math.tan((25 * Math.PI) / 180));
+      // on a wide screen the pair stands to the right of the words. Where that space is narrow they shrink to fit it, so
+      // no finger lies on a line of text or leaves the picture. (The middle of the view is at 62% of the screen.)
+      const words = 620 - Math.min(56, Math.max(20, W * 0.034)), span = 7.3 * unit, k = portrait ? 1 : Math.min(1, (W - words - 36) / span), half = (span * k) / 2;
+      const mid = (Math.min(Math.max(0.62 * W + 1.1 * unit, words + 18 + half), W - 18 - half) - 0.62 * W) / unit;
       for (const h of hands) {
         if (!h.root.visible) continue;
         const r = h.raise, ease = r * r * (3 - 2 * r);
         // on a tall screen the text fills the lower half, so the hands are smaller and sit in the sky above it
-        const x = h.side * tune.x * (portrait ? tune.px : 1) + (portrait ? 0 : 1.1), y = tune.y - (1 - ease) * 2.2 + Math.sin(t * 0.7 + h.side) * 0.08 + (portrait ? tune.py : 0);
+        const x = h.side * tune.x * (portrait ? tune.px : k) + (portrait ? 0 : mid), y = tune.y - (1 - ease) * 2.2 + Math.sin(t * 0.7 + h.side) * 0.08 + (portrait ? tune.py : 0);
         h.root.position.copy(camera.position).addScaledVector(fwd, tune.z).addScaledVector(right, x).addScaledVector(up, y);
         // palm towards you, tipping a little with the pointer, as if you were turning your own hand over
         e.set(tune.rot.x + ps.y * 0.35 - (1 - ease) * 0.9, -h.side * tune.rot.y + ps.x * 0.5 - h.side * 0.12, tune.rot.z + h.side * (1 - ease) * 0.5);
         h.root.quaternion.copy(camera.quaternion).multiply(qq.setFromEuler(e));
-        h.root.scale.setScalar(tune.scale * (portrait ? tune.ps : 1));
+        h.root.scale.setScalar(tune.scale * (portrait ? tune.ps : k));
         // the points gather first, then the solid hand is there under them
-        h.u.uForm.value = r; h.u.uH.value = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
+        h.u.uForm.value = r; h.u.uPx.value = renderer.getPixelRatio(); h.u.uH.value = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
         (h.skin.material as THREE.MeshBasicMaterial).opacity = 0.9 * Math.max(0, (r - 0.72) / 0.28);
         curl(h, (1 - ease) * 0.9 + 0.06 + tune.extra, t);
       }
