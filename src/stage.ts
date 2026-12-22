@@ -34,7 +34,8 @@ export const SHOTS = {
 
 export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: number) => void) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false, depth: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+  const DPR = [Math.min(devicePixelRatio, 2), 1.6, 1.33, 1.1, 0.9].filter((d, i, a) => i === 0 || d < a[0]);
+  renderer.setPixelRatio(DPR[0]);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;   // nothing that casts a shadow moves, so draw the shadows once
@@ -129,9 +130,9 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
 
     // if frames are slow for a few seconds, render fewer pixels
     slow = dt > 0.034 ? slow + dt : Math.max(0, slow - dt * 0.5);
-    if (slow > 2.5 && dprStep < 2) {
+    if (slow > 2.5 && dprStep < DPR.length - 1) {
       dprStep++; slow = 0;
-      renderer.setPixelRatio([1.25, 1, 0.8][dprStep]);
+      renderer.setPixelRatio(DPR[dprStep]);
       resize();
     }
   };
@@ -147,6 +148,17 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
   return {
     renderer, scene, camera, room, fx, rig, envRoom, envLab, shot, cloud, cogito, vat, chain, project,
     onFrame: (f: (t: number) => void) => listeners.push(f),
+    /**
+     * Compile every material in the scene, the hidden ones too, and every lens effect, while the page is still
+     * on the opening. Otherwise each one compiles the first time it comes into view, and the camera stutters.
+     */
+    async warm() {
+      const hidden: THREE.Object3D[] = [];
+      scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+      try { await renderer.compileAsync(scene, camera); } catch { /* older drivers: they compile on first draw */ }
+      hidden.forEach((o) => (o.visible = false));
+      fx.warm();
+    },
     pause(p: boolean) { renderer.setAnimationLoop(p ? null : frame); if (!p) { clock.getDelta(); renderer.shadowMap.needsUpdate = true; } },
     snapshot: () => new Promise<string>((r) => snaps.push(r)),
   };
