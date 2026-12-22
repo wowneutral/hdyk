@@ -129,6 +129,17 @@ function append(html: string, h: Handlers = {}) {
   requestAnimationFrame(() => story.scrollTo({ top: story.scrollHeight, behavior: reduce.matches ? "auto" : "smooth" }));
   const f = kids.find((k) => /H2|H3|P/.test(k.tagName)); if (f) { f.tabIndex = -1; f.focus({ preventScroll: true }); }
 }
+// when the text runs past the bottom of the panel, a small button says so, and scrolls down when pressed
+const more = $<HTMLButtonElement>("#more");
+function checkMore() {
+  const left = story.scrollHeight - story.clientHeight - story.scrollTop;
+  more.classList.toggle("on", left > 24 && getComputedStyle(story).opacity !== "0" && story.style.display !== "none");
+}
+story.addEventListener("scroll", checkMore, { passive: true });
+addEventListener("resize", checkMore);
+new MutationObserver(() => setTimeout(checkMore, 900)).observe(story, { childList: true, subtree: true });
+setInterval(checkMore, 1200);
+more.addEventListener("click", () => story.scrollBy({ top: story.clientHeight * 0.7, behavior: "smooth" }));
 const disable = (sel: string) => story.querySelectorAll<HTMLButtonElement>(sel).forEach((b) => (b.disabled = true));
 
 const label = (s: string) => `<p class="label">${esc(s)}</p>`;
@@ -203,7 +214,7 @@ async function intro() {
         // bars in at once, so the click answers straight away while the instruments get ready
         document.body.classList.add("cinema");
         gsap.to([story, ".top"], { opacity: 0, duration: D(0.45), overwrite: true });
-        await sound.start(); syncSoundBtn();
+        if (!muted) await sound.start(); syncSoundBtn();
         await Promise.race([sound.score?.ready, wait(2.5)]);
         // the opening: fall towards the Milky Way while the first title plays
         look(new THREE.Vector3(0, 0, 0), 9, 4.2, "power2.inOut");
@@ -993,11 +1004,20 @@ async function resultPage() {
 // ====================================================================== sound toggle, boot
 
 const soundBtn = $<HTMLButtonElement>("#sound");
-function syncSoundBtn() { soundBtn.textContent = sound.on ? "Sound on" : "Sound off"; soundBtn.setAttribute("aria-pressed", String(sound.on)); }
-// sound is on by default: browsers only allow it after the first touch, so the first press anywhere starts it
-window.addEventListener("pointerdown", () => { sound.ensure(); syncSoundBtn(); }, { once: true });
-window.addEventListener("keydown", () => { sound.ensure(); syncSoundBtn(); }, { once: true });
-soundBtn.addEventListener("click", () => { if (!sound.on) sound.start(); else sound.setOn(false); syncSoundBtn(); });
+// sound is on by default; browsers only let a page play sound after the first touch, so that touch starts it
+let muted = false;
+const soundIsOn = () => !muted && (sound.on || !sound.begun);
+function syncSoundBtn() { soundBtn.textContent = soundIsOn() ? "Sound on" : "Sound off"; soundBtn.setAttribute("aria-pressed", String(soundIsOn())); }
+soundBtn.addEventListener("click", async () => {
+  if (soundIsOn()) { muted = true; if (sound.begun) sound.setOn(false); }
+  else { muted = false; await sound.start(); }
+  syncSoundBtn();
+});
+const firstTouch = async (e: Event) => { if ((e.target as HTMLElement)?.closest?.("#sound") || muted) return; await sound.ensure(); syncSoundBtn(); };
+window.addEventListener("pointerdown", firstTouch, { once: true });
+window.addEventListener("keydown", firstTouch, { once: true });
+syncSoundBtn();
+
 
 async function boot() {
   const pct = $("#pct");
@@ -1022,6 +1042,7 @@ async function boot() {
   S = await buildStage(canvas, () => {});
   S.pause(true);
   roomLoaded();
+  setTimeout(() => { if (world === "space") S.warm(); }, 1500);
   if (import.meta.env.DEV) Object.assign(window, { __S: S, __SP: SP, __SHOTS: SHOTS, __st: () => st, __cogito: cogito });
 }
 boot();
