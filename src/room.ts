@@ -13,6 +13,13 @@ const BASE = import.meta.env.BASE_URL;
 export const FX = -0.95;            // fireplace centre x
 export const BACK = -1.8;           // back wall face z
 export const LEFT = -2.6;           // left wall face x
+/** The bedside table: its centre, its turn, and the height of its top. */
+export const TABLE = { x: 1.6, z: -0.65, rot: 20, top: 0.7 };
+/** A spot on the table top, measured from its centre along its own edges, so nothing can hang off it. */
+export function onTable(lx: number, lz: number, lift = 0): [number, number, number] {
+  const a = (TABLE.rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return [TABLE.x + lx * c + lz * s, TABLE.top + lift, TABLE.z - lx * s + lz * c];
+}
 
 // ---------------------------------------------------------------- small shared GLSL
 
@@ -145,9 +152,7 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
     rug: pbr("quatrefoil_jacquard_fabric", 0xffffff, 1, 0.8),
     soot: new THREE.MeshStandardMaterial({ color: 0x0b0908, roughness: 0.95 }),
     log: new THREE.MeshStandardMaterial({ color: 0x0a0605, roughness: 0.95, emissive: 0x401004, emissiveIntensity: 0.6 }),
-    candle: new THREE.MeshStandardMaterial({ color: 0xf2e8d2, roughness: 0.55, emissive: 0x3a2a14, emissiveIntensity: 0.2 }),
-    paper: new THREE.MeshStandardMaterial({ color: 0xe0d6c0, roughness: 0.85 }),
-    wax: new THREE.MeshStandardMaterial({ color: 0xd29a40, roughness: 0.45 }),
+    paper: new THREE.MeshStandardMaterial({ color: 0x8f8266, roughness: 0.95, envMapIntensity: 0.6 }),
   };
 
   // walls, floor, ceiling
@@ -215,7 +220,7 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
   fireFill.position.set(FX, 0.12, -1.0);
   scene.add(fireFill);
   const candleLight = new THREE.PointLight(0xffb060, 0.9, 3.2, 1.8);
-  candleLight.position.set(1.63, 1.3, -0.75);
+  candleLight.position.set(1.41, 1.24, -0.6);
   scene.add(candleLight);
 
   // ---------------------------------------------------------------- the fire: ray-marched volume, logs, embers
@@ -253,11 +258,12 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
   scene.add(embers.points);
 
   // candle and its flame
-  const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.18, 20), M.candle);
-  candle.position.set(1.63, 1.12, -0.75); candle.castShadow = true; props.add(candle);
   const flame = makeCandleFlame();
-  flame.position.set(1.63, 1.225, -0.75);
   scene.add(flame);
+  // one flame on each of the seven candles of the candelabra (the tips, measured from the model)
+  const TIPS = [[1.41, 1.159, -0.68], [1.393, 1.117, -0.583], [1.487, 1.116, -0.622], [1.34, 1.116, -0.743], [1.427, 1.116, -0.77], [1.499, 1.113, -0.712], [1.321, 1.113, -0.648]];
+  flame.position.set(TIPS[0][0], TIPS[0][1], TIPS[0][2]);
+  TIPS.slice(1).forEach(([x, y, z]) => { const f = new THREE.Mesh(flame.geometry, flame.material); f.position.set(x - TIPS[0][0], y - TIPS[0][1], z - TIPS[0][2]); flame.add(f); });
 
   // moonbeam: a volume of soft light from the window to the floor, with dust drifting through it
   const beam = makeBeam();
@@ -293,9 +299,7 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
   // small things made here share the "table" dissolve
   const table: Dissolve = dissolves.table = { value: 0 };
   const extra = (o: THREE.Mesh, key: string) => { const u = dissolves[key] ?? (dissolves[key] = { value: 0 }); addDissolve(o.material as THREE.Material, u); };
-  const wax = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.06), M.wax.clone()); wax.position.set(1.45, 0.725, -0.52); wax.rotation.y = deg(20); props.add(wax); extra(wax, "table");
-  const paper = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.002, 0.29), M.paper.clone()); paper.position.set(1.66, 0.703, -0.48); paper.rotation.y = deg(-12); props.add(paper); extra(paper, "table");
-  extra(candle, "table");
+  const paper = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.0012, 0.27), M.paper.clone()); paper.position.set(...onTable(0.055, 0.045, 0.0008)); paper.rotation.y = deg(TABLE.rot); props.add(paper); extra(paper, "table");
   const rug = box([0.85, 0.006, 0.05], [2.1, 0.012, 1.5], M.rug.clone(), 0.7); rug.rotation.y = deg(-8); rug.castShadow = false; props.add(rug); extra(rug, "rug");
   logs.children.forEach((l) => extra(l as THREE.Mesh, "fire"));
   void table;
@@ -304,14 +308,19 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
     prop("marble_bust_01", [FX + 0.6, 1.29, -1.58], -15, 1, "bust"),
     prop("brass_goblets", [FX + 0.05, 1.29, -1.6], 10, 0.5, "goblets"),
     prop("ArmChair_01", [1.05, 0, 0.15], 135, 1, "chair"),
-    prop("ClassicNightstand_01", [1.6, 0, -0.65], 200, 1, "table"),
+    prop("ClassicNightstand_01", [TABLE.x, 0, TABLE.z], TABLE.rot + 180, 1, "table"),
     prop("GothicCabinet_01", [LEFT + 0.58, 0, 0.92], 90, 1, "cabinet"),
     prop("book_encyclopedia_set_01", [LEFT + 0.3, 2.37, 1.32], 90, 1, "cabinet"),
     prop("antique_ceramic_vase_01", [LEFT + 0.45, 2.37, 0.47], 30, 0.9, "cabinet"),
-    prop("brass_candleholders", [1.75, 0.70, -0.72], 200, 0.55, "table"),
-    prop("food_apple_01", [1.8, 0.705, -0.42], 0, 1, "apple"),
+    prop("brass_candleholders", onTable(-0.165, -0.09), TABLE.rot, 0.55, "table"),
+    prop("food_apple_01", onTable(0.225, 0.105, 0.004), 0, 1, "apple"),
     prop("fancy_picture_frame_01", [0.62, 1.62, -1.79], 0, 1.25, "painting"),
   ]);
+
+  // the candle model is three stands side by side, wider than the table: keep the big one, centred on its spot
+  named.candles = props.children.find((o) => o.getObjectByName("brass_candleholder_03"))!;
+  for (const n of ["brass_candleholder_01", "brass_candleholder_02"]) named.candles.getObjectByName(n)!.visible = false;
+  { const c3 = named.candles.getObjectByName("brass_candleholder_03")!; c3.position.x = 0; c3.position.z = 0; }
 
   // ---------------------------------------------------------------- state controls
   const state = { fire: 1, dream: 0, moonOn: true, daylight: 0 };
@@ -328,7 +337,7 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
   const page = new Text();
   page.text = PAGE; page.font = inkFont; page.fontSize = 0.0105; page.color = 0x2a1d12; page.maxWidth = 0.17; page.lineHeight = 1.35;
   page.anchorX = "center"; page.anchorY = "middle";
-  page.position.set(1.66, 0.7055, -0.48); page.rotation.set(-Math.PI / 2, 0, THREE.MathUtils.degToRad(-12));
+  page.position.set(...onTable(0.055, 0.045, 0.0022)); page.rotation.set(-Math.PI / 2, 0, deg(TABLE.rot));
   page.sync(); props.add(page);
   const scramble = (s: string) => s.split(" ").map((w) => Math.random() < 0.5 ? w.split("").sort(() => Math.random() - 0.5).join("") : w).sort(() => Math.random() - 0.3).join(" ");
   function readPage() { page.text = state.dream ? scramble(PAGE) : PAGE; page.sync(); return page.text; }
@@ -365,7 +374,7 @@ export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManage
   function setDream(on: boolean) {
     applyWeather(on);
     (flame.material as THREE.ShaderMaterial).uniforms.uFlip.value = on ? -1 : 1;
-    flame.position.y = on ? 1.245 : 1.225;
+    flame.position.y = on ? 1.175 : 1.159;
     apple.position.y = on ? appleY + 0.13 : appleY;
     state.dream = on ? 1 : 0;
   }
@@ -442,16 +451,17 @@ function makeEmbers() {
 // ---------------------------------------------------------------- the candle flame
 
 function makeCandleFlame() {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.11), new THREE.ShaderMaterial({
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.034, 0.075), new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uAmount: { value: 1 }, uFlip: { value: 1 } },
-    vertexShader: `uniform float uFlip; varying vec2 vUv; void main(){ vUv = uv;
+    vertexShader: `uniform float uFlip; varying vec2 vUv; varying float vPh; void main(){ vUv = uv;
       vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);   // always faces the camera
-      mv.xy += vec2(position.x, (position.y + 0.035) * uFlip);
+      mv.xy += vec2(position.x, (position.y + 0.022) * uFlip); vPh = modelMatrix[3].x * 90.0 + modelMatrix[3].z * 70.0;
+      mv.z += 0.004;
       gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform float uTime, uAmount; varying vec2 vUv;
+    fragmentShader: `uniform float uTime, uAmount; varying vec2 vUv; varying float vPh;
       void main(){
         vec2 p = vUv - vec2(0.5, 0.18);
-        p.x += sin(uTime*9.0 + p.y*14.0) * 0.03 * p.y * 3.0;
+        p.x += sin(uTime*7.0 + vPh + p.y*14.0 + sin(uTime*2.3 + vPh)) * 0.03 * p.y * 3.0;
         float w = mix(0.22, 0.02, smoothstep(0.0, 0.8, p.y));
         float d = abs(p.x) / max(w, 0.001) + max(-p.y, 0.0) * 9.0;
         float core = smoothstep(1.0, 0.2, d) * smoothstep(0.85, 0.2, p.y);
