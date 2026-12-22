@@ -67,12 +67,22 @@ export async function buildVat(scene: THREE.Scene) {
   const bg = await loader.loadAsync(`${BASE}models/brain.glb`);
   const brainMesh = (() => { let m: THREE.Mesh | null = null; bg.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) m = o as THREE.Mesh; }); return m!; })() as THREE.Mesh;
   const act = { uAct: { value: 0.06 }, uTime: { value: 0 }, uHot: { value: new THREE.Color(0.25, 0.9, 1.0) } };
-  const brainMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, color: 0xc98078, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.18, sheen: 0.5, sheenColor: new THREE.Color(0xffd2c8), sheenRoughness: 0.5 });
+  const brainMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, color: 0xb87a70, roughness: 0.62, clearcoat: 0.45, clearcoatRoughness: 0.32, sheen: 0.8, sheenColor: new THREE.Color(0xffd2c8), sheenRoughness: 0.5 });
   brainMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, act);
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vBP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBP = position;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vBP; uniform float uAct, uTime; uniform vec3 uHot;\n${NOISE}`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 vBP; uniform float uAct, uTime; uniform vec3 uHot;\n${NOISE}
+        float vein(vec3 p){ vec3 q = p + 0.35 * vec3(fbm3(p * 1.7), fbm3(p * 1.7 + 5.0), fbm3(p * 1.7 + 9.0)); return 1.0 - abs(2.0 * fbm3(q * 2.2) - 1.0); }`)
+      // living tissue: blotchy colour, and fine branching blood vessels lying on the surface
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        float bl = fbm3(vBP * 9.0), v1 = smoothstep(0.955, 0.995, vein(vBP * 4.5)), v2 = smoothstep(0.95, 0.99, vein(vBP * 11.0 + 3.0));
+        diffuseColor.rgb *= mix(vec3(0.78, 0.6, 0.58), vec3(1.12, 1.04, 0.98), smoothstep(0.3, 0.65, bl));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.035, 0.05), clamp(v1 * 0.8 + v2 * 0.4, 0.0, 0.85));`)
+      // a fine grain in the surface, so the wet light breaks up instead of sliding over plastic
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        { float hgt = fbm3(vBP * 26.0) * 0.012 + v1 * 0.006; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx);
+          float det = dot(sx, R1); vec3 grad = sign(det) * (dFdx(hgt) * R1 + dFdy(hgt) * R2); normal = normalize(abs(det) * normal - grad * 0.09); }`)
       // activity: patches of the cortex light up and fade, drifting slowly
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         float bn = fbm3(vBP * 7.0 + vec3(0.0, uTime * 0.25, uTime * 0.12)) * fbm3(vBP * 3.0 - uTime * 0.1);
@@ -157,12 +167,18 @@ export async function buildVat(scene: THREE.Scene) {
   tv.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && m.color && m !== (screenMat as unknown)) m.color.multiplyScalar(0.62); });
 
   // ---------------------------------------------------------------- light
-  const key = new THREE.SpotLight(0xffe2b8, 4.6, 7, 0.62, 0.8, 1.6); key.position.set(0.1, 1.72, 0.0); key.target.position.set(0.12, 0, 0.02); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0006;
+  const key = new THREE.SpotLight(0xffd9a6, 2.7, 7, 0.62, 0.8, 1.6); key.position.set(0.1, 1.72, 0.0); key.target.position.set(0.12, 0, 0.02); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0006;
   lab.add(key, key.target);
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 1.6), toneMapped: false })); bulb.position.set(0.1, 1.74, 0); lab.add(bulb);
-  const jarGlow = new THREE.PointLight(0x4fe8d8, 0.12, 1.6, 2); jarGlow.position.set(J.x, J.y + 0.1, J.z + 0.05); lab.add(jarGlow);
-  const rim = new THREE.PointLight(0x3aa0ff, 1.2, 7, 1.6); rim.position.set(-2.2, 1.9, -1.4); lab.add(rim);
-  lab.add(new THREE.HemisphereLight(0x1a2630, 0x0a0806, 0.5));
+  const jarGlow = new THREE.PointLight(0x46dccb, 0.34, 1.8, 2); jarGlow.position.set(J.x, J.y + 0.1, J.z + 0.05); lab.add(jarGlow);
+  // light in the fluid itself: a soft teal glow hanging behind the brain, and a cold light on it from behind
+  { const cv = document.createElement("canvas"); cv.width = cv.height = 128; const x = cv.getContext("2d")!, gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, "rgba(90,235,215,0.55)"); gr.addColorStop(0.45, "rgba(40,150,150,0.2)"); gr.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7 }));
+    sp.scale.set(0.62, 0.72, 1); sp.position.set(J.x, J.y + 0.04 + H * 0.5, J.z - 0.02); lab.add(sp);
+    const back = new THREE.PointLight(0x7ff5e6, 0.5, 0.7, 2); back.position.set(J.x - 0.06, J.y + 0.04 + H * 0.72, J.z - 0.13); lab.add(back); }
+  const rim = new THREE.PointLight(0x2f86ff, 3.2, 8, 1.6); rim.position.set(-2.2, 1.9, -1.4); lab.add(rim);
+  lab.add(new THREE.HemisphereLight(0x16222e, 0x050403, 0.3));
 
   // ---------------------------------------------------------------- signals
   let tlPulse: gsap.core.Timeline | null = null;
