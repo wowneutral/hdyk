@@ -34,14 +34,15 @@ export class Sound {
   }
 
   /** Start the sound the first time the visitor touches the page. Sound is on by default. */
-  ensure() { if (!this.started) this.start(); }
+  get begun() { return this.started; }
+  async ensure() { if (!this.started) await this.start(); }
 
   async start() {
     if (this.started) { this.setOn(true); return; }
     this.started = true;
     await Tone.start();
     // the chain everything designed runs through: dream filter, optional bit crush (the vat), a shared room reverb
-    this.master = new Tone.Gain(0).toDestination();
+    this.master = new Tone.Gain(0).connect(new Tone.Limiter(-1).toDestination());   // nothing can clip, however loud the build gets
     this.crusher = new Tone.BitCrusher(6);
     this.crushMix = new Tone.CrossFade(0);
     this.dreamFilter = new Tone.Filter({ frequency: 18000, type: "lowpass", rolloff: -24, Q: 0.6 });
