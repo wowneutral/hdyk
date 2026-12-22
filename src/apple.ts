@@ -14,15 +14,15 @@ export async function mountApple(host: HTMLElement) {
   host.appendChild(canvas);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 0.95;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.9;
+  scene.environmentIntensity = 0.45;
   const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 50);
-  const key = new THREE.DirectionalLight(0xfff1e0, 2.2); key.position.set(2, 3, 2.5); scene.add(key);
-  const rim = new THREE.DirectionalLight(0xa8c8ff, 1.2); rim.position.set(-3, 1, -2); scene.add(rim);
+  const key = new THREE.DirectionalLight(0xfff1e0, 1.5); key.position.set(2, 3, 2.5); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xa8c8ff, 0.8); rim.position.set(-3, 1, -2); scene.add(rim);
 
   const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}models/food_apple_01/food_apple_01_1k.gltf`);
   const apple = new THREE.Group(); apple.add(g.scene);
@@ -51,5 +51,5 @@ export async function mountApple(host: HTMLElement) {
     requestAnimationFrame(frame);
   };
   frame();
-  return { zoom(k: number) { zoomTo = Math.max(0.9, 3.2 / k); } };
+  return { zoom(k: number) { zoomTo = Math.max(1.9, 3.2 / k); } };
 }
