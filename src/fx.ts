@@ -166,6 +166,8 @@ export class SplitRenderPass extends Pass {
     this.sc = scene; this.cam = camera;
     this.needsSwap = false;
   }
+  /** Film somewhere else (the lab is a place of its own). */
+  look(scene: THREE.Scene) { this.sc = scene; }
   render(renderer: THREE.WebGLRenderer, inputBuffer: THREE.WebGLRenderTarget) {
     const target = this.renderToScreen ? null : inputBuffer;
     const auto = renderer.autoClear;
