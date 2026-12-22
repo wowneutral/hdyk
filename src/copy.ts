@@ -89,6 +89,7 @@ export const dream = {
   right: "The right one",
   tells: "The dream had daylight in the window at night, a candle burning downward, and an apple sitting on nothing.",
   point: "You caught it because you could hold the two side by side. Inside a dream there is nothing to hold it up against.",
+  missed: "You had the two side by side and still missed it. Inside a dream there is nothing to hold it up against at all.",
   quote2: "\u201cThere exist no certain marks by which the state of waking can ever be distinguished from sleep.\u201d",
   cite2: "Descartes, Meditation I",
   ask2: "So: can you be sure you're not dreaming right now?",
@@ -111,7 +112,7 @@ export const demon = {
   left: "Something is still here: the one doing the doubting.",
   quote2: "\u201cI am, I exist, is necessarily true each time it is expressed by me, or conceived in my mind.\u201d",
   cite2: "Descartes, Meditation II",
-  next: "But is that enough to get the room back?",
+  next: "But is that enough to get everything else back?",
 };
 
 export const vat = {
@@ -165,9 +166,9 @@ export const intro = {
   by: "By Armaan Seth",
   body: [
     "Skepticism is the worry that you know much less than you think. Nobody has settled it in two thousand years.",
-    "Pick one thing you're sure of. I'll keep asking how you know it, and every answer you give goes up into the sky as a star. Then three famous thought experiments will try to take the whole sky away.",
+    "Pick one thing you're sure of. I'll keep asking how you know it, and every answer you give goes up into the sky as a star. Then five famous thought experiments will try to take the whole sky away.",
   ],
-  time: "About ten minutes. Sound on helps.",
+  time: "About fifteen minutes. Sound on helps.",
   start: "Begin",
   loading: "Lighting the fire",
 };
@@ -197,7 +198,7 @@ export const dreamExtra = {
 export const demonExtra = {
   think: "I think.",
   cogito: "This is the famous cogito. Descartes later put it in Latin: cogito, ergo sum, I think, therefore I am. Doubting is a kind of thinking, so the doubting itself proves someone is there to do it.",
-  onward: "Next: the vat",
+  onward: "Next: tomorrow",
 };
 
 export const vatExtra = {
@@ -221,6 +222,9 @@ export const tensions = {
   mooreSkeptic: "You said Moore's hands answer the skeptic, then took the skeptic's way out anyway.",
   waxMoore: "You couldn't rule out a perfect wax apple, yet you say you can rule out being a brain in a vat.",
   allThree: "You marked all three vat claims true, but they can't all be true together.",
+  caveSkeptic: "You'd take one man's word that there's a world outside the cave, but you won't take your own word that you have hands.",
+  sunHabit: "The one thing you were completely sure of was that the sun will rise tomorrow. Later you said you have no reason for it, you just expect it.",
+  sunCircle: "The one thing you were completely sure of was that the sun will rise tomorrow. Your reason was that the past has been a good guide in the past.",
 };
 
 export const result = {
@@ -236,9 +240,13 @@ export const result = {
 };
 
 export const sources = [
+  "Plato, Republic, book VII, around 375 BC, translated by Benjamin Jowett",
   "Sextus Empiricus, Outlines of Pyrrhonism, around 200 CE",
   "Diogenes Laertius, Lives of the Eminent Philosophers, book IX",
   "Ren\u00e9 Descartes, Meditations on First Philosophy (1641), translated by John Veitch (1901)",
+  "David Hume, An Enquiry Concerning Human Understanding (1748), sections IV and V",
+  "Pierre-Simon Laplace, A Philosophical Essay on Probabilities (1814), translated by F. W. Truscott and F. L. Emory (1902)",
+  "Bertrand Russell, The Problems of Philosophy (1912), chapter VI",
   "Hilary Putnam, Reason, Truth and History (1981)",
   "G. E. Moore, \u201cProof of an External World\u201d (1939)",
   "Fred Dretske, \u201cEpistemic Operators\u201d (1970)",
@@ -352,3 +360,73 @@ export const cinema = {
   think: "I think,",
   am: "therefore I am.",
 };
+
+// ---------------------------------------------------------------- the cave
+
+export const cave = {
+  label: "Plato, around 375 BC",
+  head: "The cave",
+  body: "Plato asked his readers to imagine people who have been chained in a cave since they were children, facing a wall. Behind them there is a fire. Between the fire and their backs, things are carried past. All they have ever seen is the shadows.",
+  you: "You're one of them. You can't turn your head. But something is back there, and you can turn it.",
+  start: "Look at the wall",
+  drag: "Drag left and right to turn it",
+  ask: "What are you looking at?",
+  hint: "Turn it slowly. There are three things to find.",
+  found: { bird: "A bird.", person: "A person.", tree: "A tree." },
+  all: "Three shadows, and you had a name for each one. Now look at what made them.",
+  turn: "Turn around",
+  quote: "\u201cTo them, I said, the truth would be literally nothing but the shadows of the images.\u201d",
+  cite: "Plato, Republic, book VII",
+  film: ["It was one thing the whole time.", "So you leave the wall behind.", "And this, at last, is real.", "Isn't it?"],
+  twist: "How do you know this isn't another wall?",
+  after: "Everyone in the cave was sure too. They were careful, they agreed with each other, and they had names for everything. They were wrong about what they were looking at.",
+  story: "In the story, one prisoner gets out, sees the sun, and goes back down to tell the others. Say he comes and tells you.",
+  ask2: "Do you believe him?",
+  yes: "Yes. He's been there.",
+  no: "No. I know what I can see.",
+  afterYes: "Then you'd be taking his word for something you have never seen. Most of what you know comes to you that way.",
+  afterNo: "Neither do they. In Plato's story the others laugh at him, and say they would put to death anyone who tried to lead them out.",
+  next: "Next: the dream",
+};
+
+// ---------------------------------------------------------------- tomorrow
+
+export const tomorrow = {
+  label: "David Hume, 1748",
+  head: "Tomorrow",
+  body: "Say your own mind is safe. What about tomorrow? The sun has come up on every day of your life. Does that tell you it will come up again?",
+  wait: "Wait for morning",
+  again: "Wait for the next one",
+  hold: "Press and hold to let the days go by",
+  mornings: (n: number) => (n === 1 ? "morning" : "mornings"),
+  odds: "Odds that the sun comes up tomorrow",
+  rule: "Pierre-Simon Laplace had a rule for this. Every sunrise you see adds one to the odds of the next.",
+  laplace: "He took history to be five thousand years old. That is 1,826,213 sunrises, so he put the odds of one more at 1,826,214 to one.",
+  life: "A long human life",
+  one: "Wait for one more",
+  never: "Nothing you had seen ruled this out.",
+  quote: "\u201cThat the sun will not rise to-morrow is no less intelligible a proposition, and implies no more contradiction than the affirmation, that it will rise.\u201d",
+  cite: "Hume, An Enquiry Concerning Human Understanding, IV",
+  chicken: "Bertrand Russell's version is about a chicken. A man has fed it every day of its life, so every morning it is surer that he is bringing food. One morning he wrings its neck instead.",
+  ask: "So why do you expect the sun tomorrow?",
+  reasons: [
+    { id: "past", text: "Because it has always risen before.", reply: "That uses the past to vouch for the future, and whether the past can do that is the question. You've gone round in a circle." },
+    { id: "laws", text: "Because the laws of physics say so.", reply: "And how do you know the laws will still hold tomorrow? Because they always have. It's the same step again." },
+    { id: "habit", text: "I can't give a reason. I just do.", reply: "That was Hume's answer too. We expect the sun out of habit. No argument stands behind it, and we could not live without it." },
+  ] as { id: "past" | "laws" | "habit"; text: string; reply: string }[],
+  quote2: "\u201cCustom, then, is the great guide of human life.\u201d",
+  cite2: "Hume, An Enquiry Concerning Human Understanding, V",
+  dawn: "There it is. That's 1,826,214.",
+  next: "Next: the vat",
+};
+export type SunReason = "past" | "laws" | "habit";
+
+export const credits = [
+  "Music by Scott Buckley (www.scottbuckley.com.au), released under CC BY 4.0: Titan, Adrift Among Infinite Stars, Shadows and Dust, Passage of Time, Midvinter, Reverie, Monomyth: The Encounter, Time and Space, Aurora, Hymn to the Dawn, Race the Sun, Uprising, Decoherence, Stars in Her Skies, Last and First Light. Cut to length for this page.",
+  "The sun is real footage from NASA's Solar Dynamics Observatory, 19 July and 31 August 2012. Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams, by way of Helioviewer.org.",
+  "The Earth is NASA's Blue Marble and Black Marble. Its clouds are thirteen real days in March 2022, from the VIIRS instrument on Suomi NPP, by way of NASA Worldview.",
+  "The stars are NASA's Deep Star Maps (NASA Goddard Scientific Visualization Studio; Gaia DR2: ESA/Gaia/DPAC). The galaxy from above is by NASA/JPL-Caltech/ESO/R. Hurt.",
+  "The moon is NASA's CGI Moon Kit, from Lunar Reconnaissance Orbiter photographs. The brain is the fsaverage cortex from FreeSurfer, an average of MRI scans. The hands are the generic hand models from the WebXR Input Profiles project (MIT).",
+  "The map in the study is by Henricus Hondius, printed in Amsterdam in 1641 (Library of Congress, Geography and Map Division). The rug is a Star Ushak carpet, from a photograph by The Metropolitan Museum of Art (open access).",
+  "Models, rock and the view from the cave are from Poly Haven (CC0). Fire, cave, wind, clock and water recordings by Joseph Sardin, BigSoundBank (CC0). Orchestra hits from VSCO 2 Community Edition (CC0), harp from tonejs-instruments (CC BY 3.0), small sounds by Kenney (CC0).",
+];
