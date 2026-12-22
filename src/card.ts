@@ -8,11 +8,11 @@ export type CardData = {
   stance: string; who: string; says: string;
   belief: string; chain: string[]; ending: string; camp: string;
   nodes: { x: number; y: number }[]; view: { w: number; h: number };
-  dream: string; sure: string; math: string; mooreYes: boolean; waxYes: boolean;
+  dream: string; sure: string; math: string; cave: string; sun: string; mooreYes: boolean; waxYes: boolean;
   tensions: string[]; sky: string;
 };
 
-const W = 1200, H = 1720, M = 80;
+const W = 1200, H = 1860, M = 80;
 const INK = "#f4f7ff", DIM = "rgba(244,247,255,0.55)", FAINT = "rgba(244,247,255,0.14)";
 const DISPLAY = "'Tilt Warp'", TEXT = "'Atkinson Hyperlegible'";
 
@@ -85,8 +85,8 @@ export async function makeCard(d: CardData) {
 
   // stance, big, at the bottom of the hero
   x.shadowColor = "rgba(150,190,255,0.45)"; x.shadowBlur = 30;
-  x.fillStyle = INK; x.font = `112px ${DISPLAY}`;
-  x.fillText(d.stance, HX + 48, HY + HH - 92);
+  let big = 112; do { x.font = `${big}px ${DISPLAY}`; big -= 4; } while (x.measureText(d.stance).width > HW - 110 && big > 40);   // a long name gets smaller, never cut
+  x.fillStyle = INK; x.fillText(d.stance, HX + 48, HY + HH - 92);
   x.shadowBlur = 0;
   x.fillStyle = DIM; x.font = `22px ${TEXT}`;
   x.fillText(d.who, HX + 52, HY + HH - 50);
@@ -98,8 +98,10 @@ export async function makeCard(d: CardData) {
   const steps: [string, string][] = [
     ["Sure of", d.belief],
     ["Reasons", `${d.ending} (${d.camp})`],
-    ["Dream", `${d.dream}. ${d.sure}.`],
-    ["Demon", `Typed ${d.math}. The screen disagreed.`],
+    ["The cave", d.cave],
+    ["The dream", `${d.dream}. ${d.sure}.`],
+    ["The demon", `Typed ${d.math}. The screen disagreed.`],
+    ["Tomorrow's sun", d.sun],
     ["Moore's hands", d.mooreYes ? "A good answer" : "Not an answer"],
     ["Wax apple", d.waxYes ? "Could rule it out" : "Couldn't rule it out"],
     ["Way out", d.stance],
