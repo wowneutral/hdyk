@@ -31,7 +31,7 @@ export async function mountApple(host: HTMLElement) {
   apple.scale.setScalar(1.6 / Math.max(size.x, size.y, size.z));
   scene.add(apple);
 
-  let dist = 3.2, zoomTo = 3.2, alive = true;
+  let dist = 4, zoomTo = 4, alive = true;
   const resize = () => {
     const w = host.clientWidth || 300, h = host.clientHeight || 300;
     renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
@@ -51,5 +51,5 @@ export async function mountApple(host: HTMLElement) {
     requestAnimationFrame(frame);
   };
   frame();
-  return { zoom(k: number) { zoomTo = Math.max(1.9, 3.2 / k); } };
+  return { zoom(k: number) { zoomTo = Math.max(2.9, 4 / k); } };
 }
