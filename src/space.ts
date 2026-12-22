@@ -3,7 +3,8 @@
 
 import * as THREE from "three";
 import gsap from "gsap";
-import { BloomEffect, EffectComposer, EffectPass, FXAAEffect, NoiseEffect, BlendFunction, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
+import { BloomEffect, EffectComposer, EffectPass, FXAAEffect, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
+import { GradeEffect } from "./fx";
 import { Text } from "troika-three-text";
 import labelFont from "@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff?url";
 import labelBold from "@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff?url";
@@ -25,7 +26,7 @@ export type StarNode = { group: THREE.Group; text: Text; glow: THREE.Mesh; color
 
 export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
   const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 8000);
@@ -55,14 +56,22 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   const you = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
     uniforms: { uAmt: { value: 0 }, uTime: { value: 0 }, uScale: { value: 1 } },
     vertexShader: `uniform float uScale; varying vec2 vUv; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0,0.0,0.0,1.0); float s = -mv.z * 0.9 * uScale; mv.xy += position.xy * s; gl_Position = projectionMatrix * mv; }`,
+    // a real star seen through a lens: a white-hot point, a streaky warm corona, a wide soft halo,
+    // two thin diffraction spikes, and the faint blue horizontal streak an anamorphic film lens throws
     fragmentShader: `uniform float uAmt, uTime; varying vec2 vUv;
-      void main(){ vec2 p = vUv - 0.5; float r = length(p);
-        float pulse = 0.88 + 0.12 * sin(uTime * 1.6);
-        float core = 0.00035 / (r * r + 0.00004) * pulse;
-        float rays = pow(abs(cos(atan(p.y, p.x) * 6.0 + uTime * 0.1)), 40.0) * exp(-r * 9.0) * 0.4;
-        float halo = exp(-r * 12.0) * 0.3;
-        vec3 c = vec3(1.0, 0.82, 0.6) * (core + rays) + vec3(1.0, 0.55, 0.25) * halo;
-        float a = clamp(core + rays + halo, 0.0, 1.0) * uAmt; gl_FragColor = vec4(c * uAmt, a); }`,
+      void main(){ vec2 p = vUv - 0.5; float r = length(p), a = atan(p.y, p.x);
+        float flick = 0.94 + 0.04 * sin(uTime * 2.3) + 0.02 * sin(uTime * 5.7 + 1.0);
+        float core = smoothstep(0.006, 0.0, r) * 4.0 + 0.00009 / (r * r + 0.000012) * flick;
+        float st = 0.5 + 0.5 * sin(a * 29.0 + 2.0 * sin(a * 7.0 + uTime * 0.25));
+        float corona = exp(-r * 22.0) * 0.5 * mix(0.55, 1.0, st * st) * flick;
+        float halo = exp(-r * 6.0) * 0.09 + exp(-r * 2.2) * 0.025;
+        float ca = cos(0.42), sa = sin(0.42); vec2 q = vec2(ca * p.x - sa * p.y, sa * p.x + ca * p.y);
+        float spikes = (exp(-abs(q.y) * 1400.0) * exp(-abs(q.x) * 7.0) + exp(-abs(q.x) * 1400.0) * exp(-abs(q.y) * 7.0)) * 0.6;
+        float ana = exp(-abs(p.y) * 380.0) * exp(-abs(p.x) * 2.6) * 0.32 + exp(-abs(p.y) * 60.0) * exp(-abs(p.x) * 5.0) * 0.05;
+        vec3 c = vec3(1.0, 0.97, 0.92) * core + vec3(1.0, 0.74, 0.44) * corona + vec3(1.0, 0.6, 0.32) * halo
+               + vec3(1.0, 0.9, 0.8) * spikes + vec3(0.45, 0.62, 1.0) * ana;
+        float edge = smoothstep(0.5, 0.38, max(abs(p.x), abs(p.y)));
+        c *= edge * uAmt; gl_FragColor = vec4(c, clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0)); }`,
     transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false,
   }));
   you.renderOrder = 20; you.frustumCulled = false;
@@ -183,6 +192,7 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   }
 
   // ---------------------------------------------------------------- camera rig: orbit a target, drift, follow the pointer a little
+  const camUp = new THREE.Vector3(), tmpW = new THREE.Vector3(), tmpO = new THREE.Vector3();
   const rig = { target: new THREE.Vector3(0, 0, 0), dist: 12, yaw: 0.35, pitch: 0.12, drift: 1, fov: 50 };
   const pointer = new THREE.Vector2(), ps = new THREE.Vector2();
   addEventListener("pointermove", (e) => pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
@@ -192,8 +202,7 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new BloomEffect({ luminanceThreshold: 0.75, luminanceSmoothing: 0.2, intensity: 1.1, mipmapBlur: true, radius: 0.7, resolutionScale: 0.5 });
-  const noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false }); noise.blendMode.opacity.value = 0.06;
-  composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.35, darkness: 0.55 }), new ToneMappingEffect({ mode: ToneMappingMode.AGX }), noise, new FXAAEffect()));
+  composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.35, darkness: 0.55 }), new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new GradeEffect(new THREE.Vector3(-0.015, 0.0, 0.03), new THREE.Vector3(0.02, 0.01, -0.01)), new FXAAEffect()));
 
   let w = 1, h = 1;
   function resize() { w = canvas.clientWidth; h = canvas.clientHeight; renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; }
@@ -226,19 +235,40 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
     camera.lookAt(rig.target);
     // labels keep a readable size on screen however far back the camera pulls
     const k = Math.max(1, rig.dist / 12) * (camera.aspect < 0.8 ? 0.5 : 1);
-    // stars that land on the same patch of sky would print their words on top of each other: when two word
-    // blocks overlap on screen, the later one slides down beneath the first, and slides back when they part
-    const pts = nodes.map((n) => project(n.pos));
-    const shift = nodes.map(() => 0);
-    for (let i = 0; i < nodes.length; i++) for (let j = 0; j < i; j++) {
-      if (!pts[i].visible || !pts[j].visible) continue;
-      if (Math.abs(pts[i].y - pts[j].y) < 30 && Math.abs(pts[i].x - pts[j].x) < 330 && shift[j] === 0) shift[i] = -1;
+    // stars that land on the same patch of sky would print their words on top of each other. Measure each
+    // label on screen, go down the screen from the top, and push any label that would cover one already
+    // placed down beneath it. Labels ease to their new place and ease back when the stars part.
+    camUp.setFromMatrixColumn(camera.matrixWorld, 1);
+    const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    const items: { i: number; x: number; y: number; w: number; h: number; wpp: number }[] = [];
+    nodes.forEach((n, i) => {
+      n.group.getWorldPosition(tmpW);
+      const p = project(tmpW); if (!p.visible) return;
+      const wpp = (2 * camera.position.distanceTo(tmpW) * tanH) / h;        // world units per screen pixel there
+      const bb = (n.text as unknown as { textRenderInfo?: { blockBounds: number[] } }).textRenderInfo?.blockBounds;
+      const wpx = bb ? ((bb[2] - bb[0]) * k) / wpp : 220, hpx = bb ? ((bb[3] - bb[1]) * k) / wpp : 18;
+      items.push({ i, x: p.x + (0.22 * k) / wpp, y: p.y, w: wpx + 10, h: Math.max(12, hpx) + 6, wpp });
+    });
+    items.sort((a, b) => a.y - b.y);
+    const placed: typeof items = [], push = nodes.map(() => 0);
+    for (const it of items) {
+      let y = it.y;
+      for (let guard = 0, moved = true; moved && guard < 12; guard++) {
+        moved = false;
+        for (const q of placed) if (it.x < q.x + q.w && q.x < it.x + it.w && Math.abs(y - q.y) < (it.h + q.h) / 2 - 0.5) { y = q.y + (it.h + q.h) / 2; moved = true; }
+      }
+      placed.push({ ...it, y });
+      push[it.i] = (y - it.y) * it.wpp;
     }
     nodes.forEach((n, i) => {
       (n.glow.material as THREE.ShaderMaterial).uniforms.uTime.value = t + n.pos.x;
-      n.text.quaternion.copy(camera.quaternion); n.text.scale.setScalar(k); n.text.position.x = 0.22 * k;
-      n.dy = (n.dy ?? 0) + ((shift[i] * 0.9 * k) - (n.dy ?? 0)) * Math.min(1, dt * 6);
-      n.text.position.y = n.dy;
+      n.text.quaternion.copy(camera.quaternion); n.text.scale.setScalar(k);
+      n.dy = (n.dy ?? 0) + (push[i] - (n.dy ?? 0)) * Math.min(1, dt * 6);
+      // the label's offset, along the screen's down direction, written in the star's own space
+      n.group.getWorldPosition(tmpW);
+      tmpO.copy(tmpW).addScaledVector(camUp, -n.dy);
+      n.group.worldToLocal(tmpO);
+      n.text.position.set(0.22 * k + tmpO.x, tmpO.y, tmpO.z);
     });
     listeners.forEach((f) => f(t, dt));
     composer.render(dt);
@@ -334,57 +364,104 @@ function makeTrail() {
   };
 }
 
-// ---------------------------------------------------------------- a spiral galaxy made of points: you live two thirds of the way out
+// ---------------------------------------------------------------- a spiral galaxy: you live two thirds of the way out
+// Two layers. The light of a hundred billion stars too far apart to see one by one is a shader on a flat disc:
+// a barred core, two main arms and two fainter ones wound on a logarithmic spiral, clumped with noise, dark
+// dust lanes along the inside edge of each arm, blue young stars in the arms and pink glowing gas clouds.
+// Over it, points for the nearer stars, faint, so it sparkles without looking like grains of sand.
+
+const GAL_NOISE = /* glsl */ `
+float h12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h12(i), h12(i + vec2(1, 0)), f.x), mix(h12(i + vec2(0, 1)), h12(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * n2(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; a *= 0.5; } return s; }
+`;
 
 function makeGalaxy() {
-  const N = 140000, R = 900, CENTER = new THREE.Vector3(-560, -40, -120);
+  const N = 60000, R = 900, CENTER = new THREE.Vector3(-560, -40, -120);
+  const group = new THREE.Group();
+  const amt = { value: 0 };
+
+  // the disc of light
+  const disc = new THREE.Mesh(new THREE.PlaneGeometry(R * 2.6, R * 2.6), new THREE.ShaderMaterial({
+    uniforms: { uAmt: amt, uTime: { value: 0 } },
+    vertexShader: `varying vec2 vP; void main(){ vP = (uv - 0.5) * vec2(2.6, -2.6); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uAmt, uTime; varying vec2 vP; ${GAL_NOISE}
+      void main(){
+        if (uAmt <= 0.001) discard;
+        float r = length(vP);
+        if (r > 1.3) discard;
+        float spin = uTime * 0.02 * (0.3 / (r + 0.3));                // the inside turns faster
+        vec2 p = mat2(cos(spin), -sin(spin), sin(spin), cos(spin)) * vP;
+        float th = atan(p.y, p.x);
+        float warp = (fbm(p * 3.0) - 0.5) * 0.9;
+        float psi = th - 2.1 * log(max(r, 0.02) / 0.1) + warp;
+        float fine = fbm(p * 5.0 + 1.7);
+        float major = pow(0.5 + 0.5 * cos(2.0 * psi), 7.0), minor = pow(0.5 + 0.5 * cos(2.0 * psi + 3.14159 + fine), 9.0) * 0.45;
+        float arms = (major + minor) * smoothstep(0.08, 0.3, r);
+        float clump = 0.45 + 0.9 * fbm(p * 9.0 + 3.1);
+        float disk = exp(-r / 0.27) * smoothstep(1.2, 0.5, r);
+        float bulge = exp(-pow(r / 0.07, 2.0)) * 1.8 + exp(-r / 0.1) * 0.35;
+        vec2 b = mat2(cos(0.5), -sin(0.5), sin(0.5), cos(0.5)) * p;
+        float bar = exp(-(pow(b.x / 0.2, 2.0) + pow(b.y / 0.065, 2.0))) * 0.8;
+        float dust = pow(0.5 + 0.5 * cos(2.0 * (psi + 0.16)), 18.0) * smoothstep(0.07, 0.22, r) * smoothstep(1.0, 0.35, r);
+        dust *= 0.5 + 0.7 * fbm(p * 16.0);
+        float knots = smoothstep(0.66, 0.82, fbm(p * 26.0 + 9.0)) * major * smoothstep(0.2, 0.4, r);
+        vec3 old = vec3(1.0, 0.84, 0.64), young = vec3(0.5, 0.66, 1.0), core = vec3(1.0, 0.78, 0.5);
+        vec3 c = old * disk * 0.28 + young * disk * arms * clump * 2.2 + core * (bulge + bar)
+               + vec3(1.0, 0.42, 0.6) * knots * disk * 3.5;
+        c *= 1.0 - clamp(dust, 0.0, 0.85);
+        c *= 0.5 * uAmt;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  }));
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.copy(CENTER);
+  disc.frustumCulled = false;
+  group.add(disc);
+
+  // the nearer stars
   const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N);
   const c = new THREE.Color();
   for (let i = 0; i < N; i++) {
-    const core = i < N * 0.22;
+    const core = i < N * 0.18;
     let x: number, y: number, z: number;
     if (core) {
-      const r = Math.pow(Math.random(), 2.2) * R * 0.22, a = Math.random() * Math.PI * 2;
-      x = Math.cos(a) * r; z = Math.sin(a) * r * 0.85; y = (Math.random() - 0.5) * R * 0.06 * (1 - r / (R * 0.22));
-      c.setRGB(1.0, 0.82 + Math.random() * 0.1, 0.55 + Math.random() * 0.15);
+      const r = Math.pow(Math.random(), 2.2) * R * 0.2, a = Math.random() * Math.PI * 2;
+      x = Math.cos(a) * r; z = Math.sin(a) * r * 0.85; y = (Math.random() - 0.5) * R * 0.05 * (1 - r / (R * 0.2));
+      c.setRGB(1.0, 0.8 + Math.random() * 0.12, 0.55 + Math.random() * 0.15);
     } else {
-      const arm = i % 4, r = R * (0.12 + Math.pow(Math.random(), 0.8) * 0.88);
-      const a = (arm / 4) * Math.PI * 2 + Math.log(r / (R * 0.1)) * 2.1 + (Math.random() - 0.5) * (0.5 + 120 / r);
-      const spread = (Math.random() - 0.5) * R * 0.05;
-      x = Math.cos(a) * r + spread; z = Math.sin(a) * r + spread; y = (Math.random() - 0.5) * R * 0.025;
+      const arm = i % 2, r = R * (0.12 + Math.pow(Math.random(), 1.1) * 0.7);
+      const a = arm * Math.PI + Math.log(r / (R * 0.1)) * 2.1 + (Math.random() - 0.5) * (0.7 + 90 / r);
+      const spread = (Math.random() - 0.5) * R * 0.06;
+      x = Math.cos(a) * r + spread; z = Math.sin(a) * r + spread; y = (Math.random() - 0.5) * R * 0.02;
       const blue = Math.random();
-      c.setRGB(0.7 + blue * 0.25, 0.8 + blue * 0.15, 1.0);
-      if (Math.random() < 0.04) c.setRGB(1.0, 0.55, 0.7);          // star-forming knots
+      c.setRGB(0.72 + blue * 0.25, 0.8 + blue * 0.15, 1.0);
     }
     pos.set([x + CENTER.x, y + CENTER.y, z + CENTER.z], i * 3); col.set([c.r, c.g, c.b], i * 3);
-    size[i] = Math.random() < 0.02 ? 3.5 : 1 + Math.random();
+    size[i] = Math.random() < 0.015 ? 2.6 : 0.7 + Math.random() * 0.8;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   g.setAttribute("aCol", new THREE.BufferAttribute(col, 3));
   g.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uAmt: { value: 0 }, uTime: { value: 0 }, uPx: { value: Math.min(devicePixelRatio, 1.5) }, uCenter: { value: CENTER } },
+    uniforms: { uAmt: amt, uTime: { value: 0 }, uPx: { value: Math.min(devicePixelRatio, 1.75) }, uCenter: { value: CENTER } },
     vertexShader: `attribute vec3 aCol; attribute float aSize; uniform float uAmt, uTime, uPx; uniform vec3 uCenter; varying vec3 vC; varying float vA;
       void main(){
         vec3 p = position - uCenter;
-        float r = length(p.xz); float ang = uTime * 0.02 * (300.0 / (r + 300.0));     // inner stars orbit faster
+        float r = length(p.xz) / 900.0; float ang = -uTime * 0.02 * (0.3 / (r + 0.3));
         p.xz = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * p.xz;
         vec4 mv = modelViewMatrix * vec4(p + uCenter, 1.0); gl_Position = projectionMatrix * mv;
-        vC = aCol; vA = uAmt;
-        gl_PointSize = clamp(aSize * uPx * 900.0 / -mv.z, 0.6, 4.0 * uPx); }`,
-    fragmentShader: `varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA * 0.9; gl_FragColor = vec4(vC * a * 1.3, a); }`,
+        vC = aCol; vA = uAmt * (0.22 + 0.16 * sin(uTime * 2.0 + position.x));
+        gl_PointSize = clamp(aSize * uPx * 700.0 / -mv.z, 0.5, 2.6 * uPx); }`,
+    fragmentShader: `varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA; gl_FragColor = vec4(vC * a, a); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const points = new THREE.Points(g, mat);
   points.frustumCulled = false;
-  // the bright bulge at the middle
-  const gc = document.createElement("canvas"); gc.width = gc.height = 256;
-  const gx = gc.getContext("2d")!; const rg = gx.createRadialGradient(128, 128, 0, 128, 128, 128);
-  rg.addColorStop(0, "rgba(255,250,235,1)"); rg.addColorStop(0.08, "rgba(255,226,180,0.9)"); rg.addColorStop(0.25, "rgba(255,200,150,0.35)"); rg.addColorStop(0.5, "rgba(180,150,220,0.12)"); rg.addColorStop(1, "rgba(0,0,0,0)");
-  gx.fillStyle = rg; gx.fillRect(0, 0, 256, 256);
-  const bulge = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gc), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
-  bulge.position.copy(CENTER); bulge.scale.setScalar(R * 1.4);
-  points.add(bulge);
-  return { points, amt: mat.uniforms.uAmt, center: CENTER, update(t: number) { mat.uniforms.uTime.value = t; bulge.material.opacity = mat.uniforms.uAmt.value * 1.0; } };
+  group.add(points);
+  const discU = (disc.material as THREE.ShaderMaterial).uniforms;
+  return { points: group, amt, center: CENTER, update(t: number) { mat.uniforms.uTime.value = t; discU.uTime.value = t; } };
 }
