@@ -33,9 +33,14 @@
     <div id="pain" aria-hidden="true"></div>
     <div id="veil" aria-hidden="true"></div>
     <div id="loader" role="status">
-      <p id="pct"></p>
-      <p class="label">Looking up</p>
+      <div class="ld">
+        <span class="ld-star" aria-hidden="true"></span>
+        <div class="ld-line" aria-hidden="true"><i id="ldfill"></i></div>
+        <p id="pct" class="ld-label">Looking up</p>
+        <button id="enter" class="enter" type="button" hidden>Click to start<small>Sound on</small></button>
+      </div>
     </div>
+    <div id="opening" aria-hidden="true"><p class="by"></p><h2 class="big"></h2></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
