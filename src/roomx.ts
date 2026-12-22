@@ -4,6 +4,8 @@
 
 import * as THREE from "three";
 
+import { onTable } from "./room";
+
 const BASE = import.meta.env.BASE_URL;
 const WIN = { x0: 1.55, x1: 2.45, y0: 0.95, y1: 2.35 };
 
@@ -56,22 +58,42 @@ export async function dressRoom(c: Ctx) {
 
   // ---------------------------------------------------------------- curtains: velvet, hung in folds either side of the window
   const tl = new THREE.TextureLoader(c.manager);
-  const vt = (k: string, col = false) => { const t = tl.load(`${BASE}tex/velour_velvet_${k}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 3); if (col) t.colorSpace = THREE.SRGBColorSpace; return t; };
-  const velvet = new THREE.MeshStandardMaterial({ map: vt("diff", true), normalMap: vt("nor_gl"), roughnessMap: vt("rough"), color: 0x7c1f24, roughness: 1, side: THREE.DoubleSide });
+  const vt = (k: string, col = false) => { const t = tl.load(`${BASE}tex/velour_velvet_${k}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (col) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const velvet = new THREE.MeshPhysicalMaterial({
+    map: vt("diff", true), normalMap: vt("nor_gl"), normalScale: new THREE.Vector2(1.6, 1.6), roughnessMap: vt("rough"),
+    color: 0xa8343a, roughness: 1, sheen: 1, sheenRoughness: 0.42, sheenColor: new THREE.Color(0x8a2a2c), side: THREE.DoubleSide,
+  });
   c.dissolve(velvet, "rug");
-  for (const [x, flip] of [[1.3, 1], [2.7, -1]] as const) {
-    const g = new THREE.PlaneGeometry(0.62, 1.95, 48, 12);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const u = p.getX(i) / 0.62 + 0.5, v = p.getY(i) / 1.95 + 0.5;
-      // deep folds at the top where the cloth is gathered, looser lower down; swept back towards the wall side
-      const fold = Math.sin(u * Math.PI * 9) * 0.035 * (0.6 + 0.4 * v) + Math.sin(u * Math.PI * 23 + 1.3) * 0.008;
-      // tied back about a third of the way up
-      const tie = 1 - 0.45 * Math.exp(-(((v - 0.38) / 0.14) ** 2));
-      p.setXYZ(i, (p.getX(i) + flip * 0.0) * tie - flip * (1 - tie) * 0.14, p.getY(i), fold * tie);
+  // each curtain is a wide sheet gathered into pleats. The cloth keeps its real length as it folds, so the weave
+  // runs round every pleat instead of being stretched flat across them.
+  for (const [x, flip] of [[1.27, 1], [2.66, -1]] as const) {
+    const W = 0.66, Hc = 2.52, NU = 260, NV = 90, PLEATS = 9;
+    const g = new THREE.PlaneGeometry(W, Hc, NU, NV), p = g.attributes.position, uv = g.attributes.uv;
+    for (let j = 0; j <= NV; j++) {
+      const v = 1 - j / NV;                                               // 1 at the rail, 0 at the floor
+      const pinch = Math.exp(-(((v - 0.4) / 0.13) ** 2));                 // the tie-back
+      const below = v < 0.4 ? 1 - v / 0.4 : 0;
+      const width = 1 - 0.56 * pinch - 0.1 * below;
+      const amp = 0.03 + 0.016 * (1 - v) - 0.008 * pinch;
+      let run = 0, px = 0, pz = 0;
+      for (let i = 0; i <= NU; i++) {
+        const u = i / NU, k = j * (NU + 1) + i;
+        const ph = u * Math.PI * 2 * PLEATS + 0.5 * Math.sin(u * 11 + 1.7) + 0.35 * Math.sin(v * 5 + u * 4);
+        const s1 = Math.sin(ph), fold = Math.sign(s1) * Math.pow(Math.abs(s1), 0.72);      // full, rounded pleats
+        const lx = (u - 0.5) * W * width - flip * (0.21 * pinch + 0.09 * below) + 0.012 * Math.cos(ph);
+        const lz = fold * amp * (0.86 + 0.14 * Math.sin(u * 23)) + 0.02 * pinch;
+        if (i) run += Math.hypot(lx - px, lz - pz);
+        px = lx; pz = lz;
+        p.setXYZ(k, lx, (v - 0.5) * Hc, lz);
+        uv.setXY(k, run / 0.9, v * Hc / 0.9);
+      }
     }
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, velvet); m.position.set(x, 1.66, -1.735); m.castShadow = m.receiveShadow = true; props.add(m);
+    const m = new THREE.Mesh(g, velvet); m.position.set(x, 1.375, -1.7); m.castShadow = m.receiveShadow = true; props.add(m);
+    // the tie: a band of gold cord round the gathered cloth
+    const cord = new THREE.Mesh(new THREE.TorusGeometry(1, 0.075, 10, 40), new THREE.MeshStandardMaterial({ color: 0xb58a3c, metalness: 0.35, roughness: 0.5 }));
+    c.dissolve(cord.material, "rug");
+    cord.scale.set(0.158, 0.056, 0.13); cord.rotation.x = Math.PI / 2; cord.position.set(x - flip * 0.21, 0.115 + 0.4 * Hc, -1.68); cord.castShadow = true; props.add(cord);
   }
   const brass = new THREE.MeshStandardMaterial({ color: 0xb08d4a, metalness: 1, roughness: 0.3 });
   c.dissolve(brass, "rug");
@@ -148,14 +170,14 @@ export async function dressRoom(c: Ctx) {
   const [, , watch, gclock, lampRoot] = await Promise.all([
     prop("Rockingchair_01", [-1.42, 0, -0.45], 118, 1, "chair"),
     prop("side_table_01", [-2.2, 0, -0.8], 20, 1, "table"),
-    prop("vintage_pocket_watch", [1.46, 0.712, -0.7], 0, 1.7, "table"),
+    prop("vintage_pocket_watch", onTable(0.215, -0.13, 0.012), 0, 1.7, "table"),
     prop("vintage_grandfather_clock_01", [LEFTX + 0.26, 0.12, -1.45], 90, 0.92, "clock"),
     prop("vintage_oil_lamp", [-2.2, 0.55, -0.8], 0, 0.62, "table"),
     prop("potted_plant_01", [2.42, 0, -1.3], 40, 0.95, "cabinet"),
     prop("wicker_basket_01", [0.25, 0, -1.25], 25, 1.1, "rug"),
     prop("wooden_candlestick", [FXX - 0.86, 1.29, -1.52], 0, 1, "goblets"),
     prop("wooden_candlestick", [FXX + 0.3, 1.29, -1.62], 40, 1, "goblets"),
-    prop("round_spectacles", [1.62, 0.716, -0.6], 200, 1, "table"),
+    prop("round_spectacles", onTable(-0.165, 0.165, 0.0235), 20 - 8, 1, "table"),
     prop("fancy_picture_frame_02", [FXX, 2.05, -1.515], 0, 1.0, "painting"),
     prop("ornate_mirror_01", [LEFTX + 0.02, 1.75, 2.1], 90, 1.2, "painting"),
   ]);
