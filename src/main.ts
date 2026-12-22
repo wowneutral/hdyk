@@ -9,7 +9,7 @@ import gsap from "gsap";
 import * as C from "./copy";
 import { buildStage, SHOTS, type Shot } from "./stage";
 import { Sound } from "./audio";
-import { INSTRUMENT_FILES, type Cue } from "./score";
+import type { Cue } from "./score";
 import { makeCard } from "./card";
 import { buildSpace, type StarNode } from "./space";
 import { buildHands } from "./hands";
@@ -90,6 +90,7 @@ story.addEventListener("click", (e) => {
   if (!el || (el as HTMLButtonElement).disabled) return;
   const act = el.dataset.act!;
   const key = Object.keys(handlers).find((k) => act === k || act.startsWith(k + ":"));
+  if (key && act !== "start") sound.bell(el.classList.contains("cta") ? 0 : 1, 0.22);
   if (key) handlers[key](el);
 });
 // number keys pick choices
@@ -214,8 +215,7 @@ async function intro(seen = false) {
         // bars in at once, so the click answers straight away while the instruments get ready
         document.body.classList.add("cinema");
         gsap.to([story, ".top"], { opacity: 0, duration: D(0.45), overwrite: true });
-        if (!muted) await sound.start(); syncSoundBtn();
-        await Promise.race([sound.score?.ready, wait(2.5)]);
+        
         // the opening: fall towards the Milky Way while the first title plays
         look(new THREE.Vector3(0, 0, 0), 9, 4.2, "power2.inOut");
         gsap.to(SP.rig, { yaw: SP.rig.yaw + 0.35, duration: D(4.2), ease: "power2.inOut" });
@@ -312,7 +312,7 @@ function launch(el: HTMLElement, text: string) {
   chainNodes.push(n);
   frameChain();
   sound.whoosh(2.3, { up: true, gain: 0.35 });
-  { const n = chainNodes.length; setTimeout(() => sound.score?.pluck(n), D(2.15) * 1000); }
+  { const n = chainNodes.length; setTimeout(() => { sound.score?.pluck(n); sound.star(0.55); }, D(2.15) * 1000); }
   return SP.rise(n, prev, D(2.4));
 }
 
@@ -381,7 +381,7 @@ async function actEnding(e: C.Ending) {
   } else if (e === "circle") {
     // the last reason leans back on the first: the constellation closes into a loop
     extras.links.push(SP.link(last.pos, root.pos, 1.6));
-    sound.swell(131, 4); sound.score?.pluck(0);
+    sound.swell(131, 4); sound.score?.pluck(0); sound.star(0.6);
     gsap.to(SP.rig, { yaw: SP.rig.yaw + Math.PI * 0.9, duration: D(9), ease: "power1.inOut" });
     await wait(3);
   } else {
@@ -696,8 +696,8 @@ async function cogito() {
   world = "space"; S.pause(true); SP.pause(false);
   spaceCanvas.style.visibility = "visible"; canvas.style.visibility = "hidden";
   SP.skyDim.value = 0; SP.starsDim.value = 0; SP.galaxy.amt.value = 0; SP.con.visible = false; SP.sky.visible = true;
-  (SP.you.material as THREE.ShaderMaterial).uniforms.uAmt.value = 1; (SP.you.material as THREE.ShaderMaterial).uniforms.uScale.value = 1;
-  SP.rig.target.set(0, 0, 0); SP.rig.dist = 0.8; SP.rig.pitch = 0.06; SP.rig.drift = 0;
+  (SP.you.material as THREE.ShaderMaterial).uniforms.uAmt.value = 1;
+  SP.rig.drift = 0;
   gsap.to(veil, { opacity: 0, duration: D(0.8) });
   const cap = $("#caption");
   const line = (s: string, at: number, hold = 2.6) => gsap.timeline({ delay: D(at) })
@@ -705,18 +705,27 @@ async function cogito() {
     .fromTo(cap, { opacity: 0, y: 10, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: D(1.0), ease: "power2.out" })
     .to(cap, { opacity: 0, filter: "blur(6px)", duration: D(0.8) }, `+=${hold}`);
   const center = SP.galaxy.center;
-  const tl = gsap.timeline();
-  tl.to(SP.rig, { dist: 7, duration: D(5), ease: "power2.in" }, 0);
-  tl.to(SP.starsDim, { value: 1, duration: D(4) }, 1.5);
-  tl.to(SP.rig, { dist: 140, duration: D(6), ease: "power2.inOut" }, 5);
-  tl.add(() => { SP.con.visible = true; }, 5.5);
-  tl.to(SP.skyDim, { value: 1, duration: D(4) }, 5);
-  tl.to(SP.rig, { dist: 2800, pitch: 1.12, duration: D(9), ease: "power3.inOut" }, 11);
-  tl.to(SP.rig.target, { x: center.x * 0.8, y: center.y * 0.8, z: center.z * 0.8, duration: D(9), ease: "power3.inOut" }, 11);
-  tl.to([SP.skyDim, SP.starsDim], { value: 0, duration: D(1.5) }, 11);
-  tl.add(() => { SP.sky.visible = false; SP.stars.points.visible = false; }, 12.6);
-  tl.to((SP.you.material as THREE.ShaderMaterial).uniforms.uScale, { value: 0.3, duration: D(8), ease: "power2.inOut" }, 11);
-  tl.to(SP.galaxy.amt, { value: 1, duration: D(5) }, 12);
+  // one unbroken pull back. Distance grows by the same factor every second, which is what makes a zoom from a
+  // star to a galaxy feel like a single move; a gentle ease at each end takes the jolt out.
+  const youU = (SP.you.material as THREE.ShaderMaterial).uniforms;
+  const NEAR = 1, FAR = 2550, pull = { p: 0 };
+  const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const place = () => {
+    const d = NEAR * Math.pow(FAR / NEAR, pull.p);
+    SP.rig.dist = d;
+    youU.uDisc.value = Math.max(0.004, 0.36 / d);                     // the star shrinks as it really would
+    youU.uScale.value = 1 - 0.62 * ss(300, FAR, d);
+    SP.starsDim.value = ss(1.6, 6, d) * (1 - ss(60, 170, d));
+    SP.skyDim.value = ss(1.8, 12, d) * (1 - ss(120, 900, d));         // our own sky melts into the galaxy it is part of
+    SP.galaxy.amt.value = ss(260, 1500, d);
+    const g = ss(90, FAR, d);
+    SP.rig.target.set(center.x * 0.86 * g, center.y * 0.86 * g, center.z * 0.86 * g);
+    SP.rig.pitch = 0.06 + 0.92 * ss(20, 1100, d);
+  };
+  place();
+  const yaw0 = SP.rig.yaw;
+  gsap.to(pull, { p: 1, duration: D(20.5), ease: "sine.inOut", onUpdate: place });
+  gsap.to(SP.rig, { yaw: yaw0 + 0.9, duration: D(20.5), ease: "sine.inOut" });
   line(C2.lines[0], 1.0); line(C2.lines[1], 5.2); line(C2.lines[2], 9.0); line(C2.lines[3], 13.2, 2.2); line(C2.lines[4], 16.6, 1.6);
   await wait(20);
   // the cut: silence and black, then the one thing left
@@ -726,14 +735,15 @@ async function cogito() {
   sound.boom();
   const think = $("#think");
   think.innerHTML = `<span>${esc(C2.think)}</span><small>${esc(C2.am)}</small>`;
-  gsap.fromTo(think, { opacity: 0, scale: 1.08 }, { opacity: 1, scale: 1, duration: D(2.2), ease: "power3.out" });
+  gsap.fromTo(think, { opacity: 0, scale: 1.08, filter: "blur(0px)" }, { opacity: 1, scale: 1, duration: D(2.2), ease: "power3.out" });
   gsap.fromTo(think.querySelector("small"), { opacity: 0 }, { opacity: 1, duration: D(2), delay: D(2.4) });
   await wait(4.5);
   gsap.to(veil, { opacity: 0, duration: D(4) });
   setTimeout(() => music("stars"), 3000);
   gsap.to(SP.rig, { yaw: SP.rig.yaw + 0.6, duration: D(60), ease: "none" });
   await wait(2.5);
-  gsap.to(think, { opacity: 0, y: -30, duration: D(1.6) });
+  gsap.to(think, { opacity: 0, filter: "blur(14px)", duration: D(1.6) });
+  await wait(1.7);                                                  // the line is gone before the page comes back
   document.body.classList.remove("cinema");
   await show(`${label("Meditation II")}<h2>${esc(C.demon.left)}</h2>${quote(C.demon.quote2, C.demon.cite2)}${para(C.demonExtra.cogito)}${para(C.demon.next, "dim")}${cta(C.demonExtra.onward, "next")}`,
     { next: vatIntro });
@@ -759,7 +769,7 @@ async function vatIntro() {
   music("room");
   await gsap.to(veil, { opacity: 1, duration: D(0.9) }).then();
   // back from the galaxy into the room
-  SP.galaxy.amt.value = 0; SP.sky.visible = true; SP.stars.points.visible = true; SP.skyDim.value = 1; SP.starsDim.value = 1; SP.rig.pitch = 0.12; SP.rig.drift = 1;
+  SP.con.visible = true; SP.galaxy.amt.value = 0; SP.sky.visible = true; SP.stars.points.visible = true; SP.skyDim.value = 1; SP.starsDim.value = 1; SP.rig.pitch = 0.12; SP.rig.drift = 1;
   (SP.you.material as THREE.ShaderMaterial).uniforms.uAmt.value = 0;
   world = "room"; SP.pause(true); S.pause(false);
   canvas.style.visibility = "visible"; spaceCanvas.style.visibility = "hidden";
@@ -771,13 +781,13 @@ async function vatIntro() {
   // the scan: a line sweeps down the room and leaves a simulation behind it
   sound.whoosh(2.6, { up: false, gain: 0.3 }); sound.setVat(0.6);
   gsap.to(S.fx.amounts.scan, { value: 1, duration: D(2.6), ease: "power1.inOut" });
-  for (let i = 0; i < 6; i++) setTimeout(() => { S.fx.amounts.glitch.value = 0.6 + Math.random() * 0.4; gsap.to(S.fx.amounts.glitch, { value: 0, duration: 0.25 }); sound.sfx(i % 2 ? "k_computer_noise_000" : "k_computer_noise_002", { volume: 0.4, cut: 0.12 + Math.random() * 0.1 }); }, D(1.2 + i * 0.35) * 1000);
+  for (let i = 0; i < 6; i++) setTimeout(() => { S.fx.amounts.glitch.value = 0.6 + Math.random() * 0.4; gsap.to(S.fx.amounts.glitch, { value: 0, duration: 0.25 }); if (i % 3 === 0) sound.sfx("k_low_frequency_explosion_001", { volume: 0.35, rate: 0.6 }); }, D(1.2 + i * 0.35) * 1000);
   await wait(3.2);
   S.fx.amounts.glitch.value = 1;
   await gsap.to(veil, { opacity: 1, duration: D(0.35) }).then();
   // cut to the lab
   S.fx.amounts.scan.value = 0; S.fx.amounts.glitch.value = 0;
-  S.vat.lab.visible = true; S.vat.amount.value = 0; S.scene.environment = S.envLab; S.scene.environmentIntensity = 0.32; S.renderer.shadowMap.needsUpdate = true;
+  S.vat.lab.visible = true; S.vat.amount.value = 0; S.scene.environment = S.envLab; S.scene.environmentIntensity = 0.17; S.renderer.shadowMap.needsUpdate = true;
   scene().background = new THREE.Color(0x010304);
   S.rig.pos.set(...SHOTS.vatBrain.pos); S.rig.target.set(...SHOTS.vatBrain.target); S.rig.fov = SHOTS.vatBrain.fov!;
   gsap.to(veil, { opacity: 0, duration: D(1.6), delay: 0.2 });
@@ -838,7 +848,7 @@ async function vatPuzzle() {
         st.claims = answers as boolean[];
         const falses = answers.flatMap((a, i) => (a ? [] : [i]));
         S.fx.amounts.glitch.value = 1; gsap.to(S.fx.amounts.glitch, { value: 0, duration: D(1.2), ease: "steps(6)" });
-        sound.sfx("k_computer_noise_002", { volume: 0.4, cut: 0.18 }); S.vat.signal(new THREE.Color(2, 2, 2));
+        sound.sfx("k_force_field_000", { volume: 0.25, rate: 0.5 }); S.vat.signal(new THREE.Color(2, 2, 2));
         const lead = falses.length === 0 ? C.vat.clash : falses.length === 1 ? C.vat.fine.replace("Here's who else gave up the same one.", "Below, see who else took the same way out.") : C.vatExtra.many;
         append(`${para(lead)}${cta(C.lab.next, "next")}`, { next: repliesIntro });
       },
@@ -918,7 +928,7 @@ function contextReply() {
   append(
     `<section class="reply"><p class="label">${esc(X.who)}</p><h3>${esc(X.head)}</h3>${para(X.body)}
       <div class="stakes"><label for="stake" class="label">${esc(X.slider)}</label>
-      <input type="range" id="stake" min="0" max="3" step="1" value="0" />
+      <input type="range" id="stake" min="0" max="3" step="any" value="0" />
       <div class="ticks">${X.stakes.map((s) => `<span>${esc(s)}</span>`).join("")}</div>
       <p class="verdict" id="verdict" data-level="0">${esc(X.verdicts[0])}</p></div>
       <div class="row"><button class="quiet" data-act="seminar">${esc(X.seminar)}</button></div></section>`,
@@ -933,8 +943,13 @@ function contextReply() {
     },
   );
   const range = $<HTMLInputElement>("#stake"), v = $("#verdict");
+  let lastI = 0;
+  // the handle follows your hand; the verdict changes when it passes halfway to the next stake; let go and it settles
+  range.addEventListener("change", () => { const o = { v: +range.value }; gsap.to(o, { v: Math.round(o.v), duration: D(0.45), ease: "power3.out", onUpdate: () => { range.value = String(o.v); } }); });
   range.addEventListener("input", () => {
-    const i = +range.value;
+    const i = Math.round(+range.value);
+    if (i === lastI) return;
+    lastI = i; sound.bell(i + 1, 0.35);
     v.dataset.level = String(i); v.textContent = X.verdicts[i];
     st.maxStake = Math.max(st.maxStake ?? 0, i);
     gsap.fromTo(v, { y: 6, opacity: 0.3 }, { y: 0, opacity: 1, duration: D(0.4) });
@@ -1013,9 +1028,6 @@ soundBtn.addEventListener("click", async () => {
   else { muted = false; await sound.start(); }
   syncSoundBtn();
 });
-const firstTouch = async (e: Event) => { if ((e.target as HTMLElement)?.closest?.("#sound") || muted) return; await sound.ensure(); syncSoundBtn(); };
-window.addEventListener("pointerdown", firstTouch, { once: true });
-window.addEventListener("keydown", firstTouch, { once: true });
 syncSoundBtn();
 
 
@@ -1024,16 +1036,18 @@ syncSoundBtn();
  * after a click), and that click starts the music and the opening titles.
  */
 async function gate() {
-  const loader = $("#loader"), enter = $<HTMLButtonElement>("#enter");
-  $("#ldfill").style.transform = "scaleX(1)";
+  const loader = $("#loader"), box = $("#enterbox"), enter = $<HTMLButtonElement>("#enter"), quiet = $<HTMLButtonElement>("#quiet");
   await wait(0.5);
-  loader.classList.add("ready"); enter.hidden = false; enter.focus({ preventScroll: true });
-  gsap.fromTo(enter, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: D(1.2), ease: "power2.out" });
-  await new Promise<void>((res) => { loader.addEventListener("click", () => res(), { once: true }); enter.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") res(); }); });
-  enter.disabled = true;
-  gsap.to(enter, { opacity: 0, duration: D(0.5) });
-  if (!muted) { await sound.start(); syncSoundBtn(); }
-  await Promise.race([sound.score?.ready, wait(4)]);
+  loader.classList.add("ready"); box.hidden = false; enter.focus({ preventScroll: true });
+  gsap.fromTo(box.children, { opacity: 0, y: 10, filter: "blur(6px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: D(1.4), ease: "power2.out", stagger: D(0.25) });
+  // the sound has to be started inside the click itself, before anything is awaited
+  const started = await new Promise<{ p?: Promise<void> }>((res) => {
+    enter.addEventListener("click", () => { muted = false; res({ p: sound.start() }); }, { once: true });
+    quiet.addEventListener("click", () => { muted = true; res({}); }, { once: true });
+  });
+  enter.disabled = quiet.disabled = true;
+  await started.p; syncSoundBtn();
+  gsap.to(box, { opacity: 0, duration: D(0.6) });
   gsap.to(loader, { opacity: 0, duration: D(1.8), ease: "power2.inOut", onComplete: () => loader.remove() });
   gsap.to(veil, { opacity: 0, duration: D(2.5), delay: 0.3 });
   await opening();
@@ -1062,7 +1076,8 @@ async function opening() {
     .call(() => sound.score?.stab(0), [], 5.5)
     // a far sun flares up behind the title on the chord, and fades as the title goes
     .fromTo(youU.uAmt, { value: 0 }, { value: 0.9, duration: D(2.5), ease: "power2.out" }, 5.9)
-    .fromTo(youU.uScale, { value: 0.5 }, { value: 1.1, duration: D(6), ease: "power1.out" }, 5.9)
+    .set(youU.uScale, { value: 1 }, 5.8)
+    .fromTo(youU.uDisc, { value: 0.02 }, { value: 0.075, duration: D(7), ease: "power1.out" }, 5.9)
     .to(youU.uAmt, { value: 0, duration: D(2.2), ease: "power2.in" }, 10.6)
     .fromTo(chars, { opacity: 0, yPercent: 40, filter: "blur(18px)" }, { opacity: 1, yPercent: 0, filter: "blur(0px)", duration: D(1.6), ease: "power3.out", stagger: D(0.055) }, 6.1)
     .to(chars, { opacity: 0, yPercent: -20, filter: "blur(12px)", duration: D(1.1), ease: "power2.in", stagger: D(0.02) }, 10.8);
@@ -1075,8 +1090,10 @@ async function opening() {
 
 async function boot() {
   const pct = $("#pct");
-  const fill = $("#ldfill");
-  THREE.DefaultLoadingManager.onProgress = (_u, done, total) => { fill.style.transform = `scaleX(${Math.min(1, done / Math.max(1, total))})`; };
+  // one honest bar for everything: the sky, the room (built and drawn once, unseen), and the orchestra
+  const part = { sky: 0, room: 0, sound: 0 }, fill = $("#ldfill");
+  const show = () => { fill.style.transform = `scaleX(${part.sky * 0.25 + part.room * 0.45 + part.sound * 0.3})`; };
+  THREE.DefaultLoadingManager.onProgress = (_u, done, total) => { part.sky = Math.max(part.sky, Math.min(1, done / Math.max(1, total))); show(); };
   let skyIn!: () => void; const skyReady = new Promise<void>((r) => (skyIn = r));
   try {
     SP = buildSpace(spaceCanvas, () => skyIn());
@@ -1087,16 +1104,17 @@ async function boot() {
   }
   SP.onFrame(placeHotspots);
   buildHands(SP.scene, SP.camera, SP.renderer).then((h) => { HANDS = h; SP.onFrame((t) => h.update(t)); if (import.meta.env.DEV) Object.assign(window, { __H: h }); });
-  // fetch the orchestra now, while the sky loads, so the music is ready the moment it's needed
-  for (const f of INSTRUMENT_FILES) fetch(`${import.meta.env.BASE_URL}sfx/${f}.mp3`).catch(() => {});
+  const orchestra = sound.prepare().catch((e) => console.warn("sound unavailable", e)).then(() => { part.sound = 1; show(); });
   await skyReady;
   void pct;
-  gate();
   canvas.style.visibility = "hidden";
-  S = await buildStage(canvas, () => {});
+  S = await buildStage(canvas, (p) => { part.room = p * 0.8; show(); });
   S.pause(true);
+  await S.warm();                                                     // nothing is left to build or decode once the film starts
+  part.room = 1; show();
   roomLoaded();
-  setTimeout(() => { if (world === "space") S.warm(); }, 1500);
+  await Promise.race([orchestra, new Promise((r) => setTimeout(r, 25000))]);
+  gate();
   if (import.meta.env.DEV) Object.assign(window, { __S: S, __SP: SP, __SHOTS: SHOTS, __st: () => st, __cogito: cogito });
 }
 boot();
