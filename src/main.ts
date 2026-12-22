@@ -197,14 +197,14 @@ async function toSpace() {
 
 // ====================================================================== intro: out among the stars
 
-async function intro() {
+async function intro(seen = false) {
   st = { chain: [], dreamLeft: Math.random() < 0.5 };
   chapter(-1);
-  SP.rig.dist = 30; SP.rig.target.set(0, 0, 0);
-  look(new THREE.Vector3(0, 0, 0), 14, 9, "power2.out");
+  if (!seen) { SP.rig.dist = 30; SP.rig.target.set(0, 0, 0); }
+  look(new THREE.Vector3(0, 0, 0), 14, seen ? 4 : 9, seen ? "power2.inOut" : "power2.out");
   await show(
     `<p class="label">${esc(C.intro.kicker)}</p>
-     <h1 class="title"><span>${esc(C.intro.title[0])}</span> <span>${esc(C.intro.title[1])}</span></h1>
+     <h1 class="title${seen ? " seen" : ""}"><span>${esc(C.intro.title[0])}</span> <span>${esc(C.intro.title[1])}</span></h1>
      ${C.intro.body.map((b) => para(b)).join("")}
      <p class="meta">${esc(C.intro.time)}</p>
      ${cta(C.intro.start, "start")}
@@ -1019,8 +1019,64 @@ window.addEventListener("keydown", firstTouch, { once: true });
 syncSoundBtn();
 
 
+/**
+ * The black before the film. When the sky has loaded, the loader asks for one click (browsers only allow sound
+ * after a click), and that click starts the music and the opening titles.
+ */
+async function gate() {
+  const loader = $("#loader"), enter = $<HTMLButtonElement>("#enter");
+  $("#ldfill").style.transform = "scaleX(1)";
+  await wait(0.5);
+  loader.classList.add("ready"); enter.hidden = false; enter.focus({ preventScroll: true });
+  gsap.fromTo(enter, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: D(1.2), ease: "power2.out" });
+  await new Promise<void>((res) => { loader.addEventListener("click", () => res(), { once: true }); enter.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") res(); }); });
+  enter.disabled = true;
+  gsap.to(enter, { opacity: 0, duration: D(0.5) });
+  if (!muted) { await sound.start(); syncSoundBtn(); }
+  await Promise.race([sound.score?.ready, wait(4)]);
+  gsap.to(loader, { opacity: 0, duration: D(1.8), ease: "power2.inOut", onComplete: () => loader.remove() });
+  gsap.to(veil, { opacity: 0, duration: D(2.5), delay: 0.3 });
+  await opening();
+  intro(true);
+}
+
+/** Opening titles over a slow fall towards the stars: the byline, then the title, on the first chord. */
+async function opening() {
+  const op = $("#opening"), by = op.querySelector<HTMLElement>(".by")!, big = op.querySelector<HTMLElement>(".big")!;
+  document.body.classList.add("cinema");
+  gsap.set([story, ".top"], { opacity: 0 });
+  SP.rig.dist = 90; SP.rig.target.set(0, 0, 0);
+  look(new THREE.Vector3(0, 0, 0), 16, 13, "power2.out");
+  gsap.to(SP.rig, { yaw: SP.rig.yaw + 0.5, duration: D(13), ease: "power1.inOut" });
+  music("stars");
+  by.textContent = C.intro.by;
+  big.innerHTML = [...`${C.intro.title[0]} ${C.intro.title[1]}`].map((c) => `<b>${c === " " ? "&nbsp;" : esc(c)}</b>`).join("");
+  const chars = big.querySelectorAll("b");
+  const youU = (SP.you.material as THREE.ShaderMaterial).uniforms;
+  let skipped = false;
+  const skip = () => { skipped = true; };
+  addEventListener("pointerdown", skip); addEventListener("keydown", skip);
+  const tl = gsap.timeline()
+    .fromTo(by, { opacity: 0, letterSpacing: "0.9em" }, { opacity: 1, letterSpacing: "0.5em", duration: D(2.4), ease: "power2.out" }, 1.0)
+    .to(by, { opacity: 0, duration: D(1.2), ease: "power2.in" }, 4.4)
+    .call(() => sound.score?.stab(0), [], 5.5)
+    // a far sun flares up behind the title on the chord, and fades as the title goes
+    .fromTo(youU.uAmt, { value: 0 }, { value: 0.9, duration: D(2.5), ease: "power2.out" }, 5.9)
+    .fromTo(youU.uScale, { value: 0.5 }, { value: 1.1, duration: D(6), ease: "power1.out" }, 5.9)
+    .to(youU.uAmt, { value: 0, duration: D(2.2), ease: "power2.in" }, 10.6)
+    .fromTo(chars, { opacity: 0, yPercent: 40, filter: "blur(18px)" }, { opacity: 1, yPercent: 0, filter: "blur(0px)", duration: D(1.6), ease: "power3.out", stagger: D(0.055) }, 6.1)
+    .to(chars, { opacity: 0, yPercent: -20, filter: "blur(12px)", duration: D(1.1), ease: "power2.in", stagger: D(0.02) }, 10.8);
+  await new Promise<void>((res) => { const iv = setInterval(() => { if (skipped || tl.progress() >= 1) { clearInterval(iv); res(); } }, 80); });
+  removeEventListener("pointerdown", skip); removeEventListener("keydown", skip);
+  if (tl.progress() < 1) { tl.kill(); gsap.to([by, chars], { opacity: 0, duration: D(0.4) }); gsap.to(youU.uAmt, { value: 0, duration: D(0.6) }); }
+  document.body.classList.remove("cinema");
+  gsap.to([story, ".top"], { opacity: 1, duration: D(1.2), delay: D(0.6) });
+}
+
 async function boot() {
   const pct = $("#pct");
+  const fill = $("#ldfill");
+  THREE.DefaultLoadingManager.onProgress = (_u, done, total) => { fill.style.transform = `scaleX(${Math.min(1, done / Math.max(1, total))})`; };
   let skyIn!: () => void; const skyReady = new Promise<void>((r) => (skyIn = r));
   try {
     SP = buildSpace(spaceCanvas, () => skyIn());
@@ -1031,13 +1087,11 @@ async function boot() {
   }
   SP.onFrame(placeHotspots);
   buildHands(SP.scene, SP.camera, SP.renderer).then((h) => { HANDS = h; SP.onFrame((t) => h.update(t)); if (import.meta.env.DEV) Object.assign(window, { __H: h }); });
+  // fetch the orchestra now, while the sky loads, so the music is ready the moment it's needed
+  for (const f of INSTRUMENT_FILES) fetch(`${import.meta.env.BASE_URL}sfx/${f}.mp3`).catch(() => {});
   await skyReady;
-  pct.textContent = "";
-  // fetch the instrument notes now, so the music is ready the moment you press Begin
-  for (const f of INSTRUMENT_FILES) fetch(`${import.meta.env.BASE_URL}sfx/inst/${f}.mp3`).catch(() => {});
-  gsap.to("#loader", { opacity: 0, duration: D(1.2), onComplete: () => $("#loader").remove() });
-  gsap.to(veil, { opacity: 0, duration: D(2.5), delay: 0.3 });
-  intro();
+  void pct;
+  gate();
   canvas.style.visibility = "hidden";
   S = await buildStage(canvas, () => {});
   S.pause(true);
