@@ -3,12 +3,14 @@
 import * as THREE from "three";
 import gsap from "gsap";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
-import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
 import { Text } from "troika-three-text";
 import serifItalic from "@fontsource/im-fell-english/files/im-fell-english-latin-400-italic.woff?url";
-import { buildRoom, NOISE, type Room } from "./room";
+import { lamps, NOISE } from "./light";
+import { buildRoom, type Room } from "./room";
 import { buildFx } from "./fx";
+import { pace } from "./pace";
 import { buildVat } from "./vat";
+import { free } from "./tidy";
 
 export type Shot = { pos: [number, number, number]; target: [number, number, number]; fov?: number };
 
@@ -21,24 +23,23 @@ export const SHOTS = {
   paper: { pos: [2.02, 1.32, 0.12], target: [1.64, 0.74, -0.62], fov: 36 },
   chair: { pos: [2.1, 1.35, 1.6], target: [0.6, 0.6, -0.6], fov: 40 },
   moon: { pos: [1.5, 1.45, 0.3], target: [2.0, 2.0, -3.4], fov: 36 },
-  clock: { pos: [1.83, 0.98, -0.58], target: [1.757, 0.715, -0.846], fov: 30 },
+  clock: { pos: [1.665, 1.02, -0.545], target: [1.752, 0.715, -0.85], fov: 29 },
   gclock: { pos: [-0.9, 1.7, 0.2], target: [-2.4, 1.75, -1.45], fov: 34 },
   dream: { pos: [2.5, 1.45, 2.5], target: [0.85, 1.05, -1.2], fov: 46 },
   demon: { pos: [2.4, 1.5, 2.7], target: [-0.1, 0.95, -1.0], fov: 48 },
   void: { pos: [2.4, 1.5, 2.7], target: [0.6, 1.05, -0.3], fov: 48 },
-  vat: { pos: [41.75, 1.5, 2.35], target: [40.05, 1.0, -0.05], fov: 36 },
-  vatClose: { pos: [41.15, 1.25, 1.25], target: [40.25, 1.0, 0.02], fov: 34 },
-  vatHolo: { pos: [39.92, 1.14, 1.32], target: [39.42, 1.04, -0.1], fov: 30 },
+  vat: { pos: [41.68, 1.5, 2.42], target: [39.74, 1.0, -0.05], fov: 36 },
+  vatClose: { pos: [41.12, 1.25, 1.28], target: [40.08, 1.0, 0.02], fov: 34 },
+  vatHolo: { pos: [39.90, 1.14, 1.36], target: [39.32, 1.04, -0.1], fov: 30 },
   vatBrain: { pos: [40.62, 1.1, 0.62], target: [40.38, 1.0, 0.08], fov: 30 },
+  // on a tall screen the words are underneath, not beside, so the jar goes in the middle
+  vatTall: { pos: [41.62, 1.5, 2.8], target: [40.14, 1.0, 0.0], fov: 36 },
+  vatCloseTall: { pos: [40.98, 1.2, 1.4], target: [40.37, 0.99, 0.08], fov: 32 },
 } satisfies Record<string, Shot>;
 
 export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: number) => void) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false, depth: true });
-  const DPR = [Math.min(devicePixelRatio, 2), 1.6, 1.33, 1.1, 0.9].filter((d, i, a) => i === 0 || d < a[0]);
-  renderer.setPixelRatio(DPR[0]);
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = false;   // nothing that casts a shadow moves, so draw the shadows once
+  const DPR = Math.min(devicePixelRatio, 2); renderer.setPixelRatio(DPR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
@@ -48,13 +49,17 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
   const manager = new THREE.LoadingManager();
   manager.onProgress = (_u, loaded, total) => onProgress(loaded / total);
   const room = await buildRoom(scene, manager);
-  // real photographed light for reflections: a firelit lounge for the study, a workshop for the lab
+  // what shiny things reflect: the study itself, photographed from its middle by night and by day (rendered in Blender), and for the lab a real workshop
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = async (n: string) => { const t = await new HDRLoader().loadAsync(`${import.meta.env.BASE_URL}hdri/${n}_1k.hdr`); const e = pmrem.fromEquirectangular(t).texture; t.dispose(); return e; };
-  const [envRoom, envLab] = await Promise.all([env("fireplace"), env("abandoned_workshop_02")]);
-  scene.environment = envRoom; scene.environmentIntensity = 0.28;
+  const env = async (n: string) => { const t = await new HDRLoader(manager).loadAsync(`${import.meta.env.BASE_URL}hdri/${n}.hdr`); const e = pmrem.fromEquirectangular(t).texture; t.dispose(); return e; };
+  const [envNight, envDay, envLab] = await Promise.all([env("study_night"), env("study_day"), env("lab")]);
+  scene.environment = envNight;
+  const labScene = new THREE.Scene(); labScene.background = new THREE.Color(0x010304); labScene.environment = envLab; 
+  let inLab = false;
   const fx = buildFx(renderer, scene, camera);
-  fx.split.setState = (d) => room.setDream(d);
+  /** Put the study in its waking or its dreaming state, just before it is drawn. */
+  const setState = (dream: boolean) => { room.setDream(dream); const day = dream || room.wx.day > 0.5; scene.environment = day ? envDay : envNight; lamps.uEnvK.value = day ? 1 : 0.06 + 0.94 * room.state.fire; };
+  fx.split.setState = (d) => { if (!inLab) setState(d); };
 
   // ------------------------------------------------------------ camera rig: shots, a hand-held drift, the pointer
   const rig = { pos: new THREE.Vector3(...SHOTS.window.pos), target: new THREE.Vector3(...SHOTS.window.target), fov: SHOTS.window.fov, shake: 1, offset: 1 };
@@ -76,7 +81,7 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
   scene.add(cogito);
 
   // ------------------------------------------------------------ the vat
-  const vat = await buildVat(scene);
+  const vat = await buildVat(labScene, manager);
 
   // ------------------------------------------------------------ reasons written into the air
   const chain = makeChain(scene);
@@ -89,23 +94,22 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
     fx.setSize(w, h);
     camera.aspect = w / h;
   }
-  new ResizeObserver(resize).observe(canvas);
+  const watch = new ResizeObserver(resize); watch.observe(canvas);
   resize();
 
   const clock = new THREE.Clock();
-  let slow = 0, dprStep = 0;
+  const keep = pace(DPR, (r) => { renderer.setPixelRatio(r); resize(); });
   const snaps: ((s: string) => void)[] = [];
   const tmp = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
   const listeners: ((t: number) => void)[] = [];
 
   const frame = () => {
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const real = clock.getDelta(), dt = Math.min(real, 0.05); keep.frame(real);
     const t = clock.elapsedTime;
-    room.update(t, dt);
+    room.update(t, dt, inLab ? vat.roomCam : camera);
     cloud.update(t);
-    vat.update(t, dt);
+    if (inLab) { vat.update(t, dt); if (vat.amount.value > 0.001) { setState(false); vat.renderRoom(renderer, scene); const d = room.wx.day * (1 - 0.6 * room.wx.rain), f = room.state.fire * (1 - d); vat.seen.setRGB(0.05 + 0.95 * f + 1.1 * d, 0.06 + 0.60 * f + 1.15 * d, 0.12 + 0.30 * f + 1.25 * d); } }
     fx.update();
-    vat.renderRoom(renderer, scene, () => { room.setDream(false); scene.environment = envRoom; scene.environmentIntensity = 0.28; }, () => { scene.environment = envLab; scene.environmentIntensity = 0.32; });
     (cogito.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
 
     // camera: shot + slow hand-held drift + a little pointer parallax
@@ -127,17 +131,8 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
     listeners.forEach((f) => f(t));
     fx.composer.render(dt);
     if (snaps.length) { const url = renderer.domElement.toDataURL("image/jpeg", 0.92); snaps.splice(0).forEach((f) => f(url)); }
-
-    // if frames are slow for a few seconds, render fewer pixels
-    slow = dt > 0.034 ? slow + dt : Math.max(0, slow - dt * 0.5);
-    if (slow > 2.5 && dprStep < DPR.length - 1) {
-      dprStep++; slow = 0;
-      renderer.setPixelRatio(DPR[dprStep]);
-      resize();
-    }
   };
   renderer.setAnimationLoop(frame);
-  renderer.shadowMap.needsUpdate = true;
 
   /** Where a world point lands on screen, in CSS pixels, and whether it's in front of the camera. */
   function project(p: THREE.Vector3) {
@@ -146,20 +141,25 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
   }
 
   return {
-    renderer, scene, camera, room, fx, rig, envRoom, envLab, shot, cloud, cogito, vat, chain, project,
+    renderer, scene, camera, room, fx, rig, shot, cloud, cogito, vat, chain, project,
+    /** Go to the lab, or come back to the study. */
+    lab(on: boolean) { inLab = on; fx.split.look(on ? labScene : scene); keep.rest(); },
     onFrame: (f: (t: number) => void) => listeners.push(f),
     /**
-     * Compile every material in the scene, the hidden ones too, and every lens effect, while the page is still
-     * on the opening. Otherwise each one compiles the first time it comes into view, and the camera stutters.
+     * Draw both places once, hidden things and every lens effect included, while the page is still on the loading
+     * screen. Otherwise each shader compiles, and each picture is sent to the graphics card, the first time it comes
+     * into view, and the camera stutters.
      */
     async warm() {
-      const hidden: THREE.Object3D[] = [];
-      scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-      try { await renderer.compileAsync(scene, camera); } catch { /* older drivers: they compile on first draw */ }
-      hidden.forEach((o) => (o.visible = false));
-      fx.warm();
+      const hidden: THREE.Object3D[] = [], culled: THREE.Object3D[] = [], both = [scene, labScene];
+      both.forEach((sc) => sc.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } }));
+      try { setState(false); for (const sc of both) await renderer.compileAsync(sc, camera); } catch { /* older drivers: they compile on first draw */ }
+      fx.split.look(labScene); fx.warm(); fx.split.look(scene); fx.warm();
+      hidden.forEach((o) => (o.visible = false)); culled.forEach((o) => (o.frustumCulled = true));
     },
-    pause(p: boolean) { renderer.setAnimationLoop(p ? null : frame); if (!p) { clock.getDelta(); renderer.shadowMap.needsUpdate = true; } },
+    /** The story is finished with the study and the lab: give all of it back. */
+    free() { renderer.setAnimationLoop(null); watch.disconnect(); free(scene); free(labScene); [envNight, envDay, envLab].forEach((e) => e.dispose()); vat.rt.dispose(); fx.composer.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
+    pause(p: boolean) { renderer.setAnimationLoop(p ? null : frame); if (!p) { clock.getDelta(); keep.rest(); } },
     snapshot: () => new Promise<string>((r) => snaps.push(r)),
   };
 }
@@ -169,20 +169,29 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
 function makeCloud(room: Room) {
   const meshes: THREE.Mesh[] = [];
   room.arch.updateMatrixWorld(true);
-  room.arch.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !room.cutaway.includes(m)) meshes.push(m); });
-  const N = 42000;
-  const areas = meshes.map((m) => { const g = m.geometry; g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox!.getSize(s); return Math.max(0.02, s.x * s.y + s.y * s.z + s.x * s.z); });
-  const total = areas.reduce((a, b) => a + b, 0);
+  room.arch.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !/underfloor|flue|ash|logs/.test(m.name)) meshes.push(m); });
+  // the bigger the surface the more points it gets, but far from in proportion, or the walls would take them all
+  const N = innerWidth < 800 ? 80000 : 170000, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), tint = new THREE.Color();
+  const parts = meshes.map((m) => {
+    const P = m.geometry.attributes.position, I = m.geometry.index!, sum = new Float32Array(I.count / 3); let s = 0;
+    for (let i = 0; i < I.count; i += 3) { a.fromBufferAttribute(P, I.getX(i)); b.fromBufferAttribute(P, I.getX(i + 1)).sub(a); c.fromBufferAttribute(P, I.getX(i + 2)).sub(a); s += b.cross(c).length(); sum[i / 3] = s; }
+    const k = m.matrixWorld.getMaxScaleOnAxis(); return { m, P, I, sum, s, light: m.geometry.attributes._bare, share: Math.pow(s * k * k, 0.62) };
+  });
+  const total = parts.reduce((q, p) => q + p.share, 0);
   const pos = new Float32Array(N * 3), rnd = new Float32Array(N), col = new Float32Array(N * 3);
-  const p = new THREE.Vector3(), c = new THREE.Color();
   let k = 0;
-  meshes.forEach((m, i) => {
-    const n = i === meshes.length - 1 ? N - k : Math.round((areas[i] / total) * N);
-    const sampler = new MeshSurfaceSampler(m).build();
-    for (let j = 0; j < n && k < N; j++, k++) {
-      sampler.sample(p); p.applyMatrix4(m.matrixWorld);
-      pos.set([p.x, p.y, p.z], k * 3); rnd[k] = Math.random();
-      c.setHSL(0.08 + Math.random() * 0.04, 0.35, 0.55 + Math.random() * 0.35); col.set([c.r, c.g, c.b], k * 3);
+  parts.forEach(({ m, P, I, sum, s, light, share }, i) => {
+    const T = sum.length, n = i === parts.length - 1 ? N - k : Math.min(N - k, Math.round((share / total) * N));
+    for (let j = 0; j < n; j++, k++) {
+      // half of them fall anywhere; the other half pick a triangle, and triangles are small where there is something carved
+      let t = Math.floor(Math.random() * T);
+      if (j % 2) { const r = Math.random() * s; let lo = 0, hi = T - 1; while (lo < hi) { const q = (lo + hi) >> 1; if (sum[q] < r) lo = q + 1; else hi = q; } t = lo; }
+      let u = Math.random(), v = Math.random(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
+      const x = I.getX(t * 3), y = I.getX(t * 3 + 1), z = I.getX(t * 3 + 2);
+      a.fromBufferAttribute(P, x).multiplyScalar(1 - u - v).addScaledVector(b.fromBufferAttribute(P, y), u).addScaledVector(c.fromBufferAttribute(P, z), v).applyMatrix4(m.matrixWorld);
+      pos.set([a.x, a.y, a.z], k * 3); rnd[k] = Math.random();
+      const lit = light ? light.getY(x) : 0.1;                       // how much moonlight fell there
+      tint.setHSL(0.08 + Math.random() * 0.04, 0.35, 0.55 + Math.random() * 0.35).multiplyScalar(0.55 + 3.2 * lit); col.set([tint.r, tint.g, tint.b], k * 3);
     }
   });
   const g = new THREE.BufferGeometry();
@@ -205,10 +214,11 @@ function makeCloud(room: Room) {
         d.xz = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * d.xz;
         p = uCenter + d * (1.0 - e);
         vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
-        gl_PointSize = (1.2 + aRnd * 1.6) * uPx * (1.0 + e * 2.0) / -mv.z * 3.0;
-        vCol = mix(aCol, vec3(1.0, 0.8, 0.55), e); vA = uShow * (0.35 + 0.65 * aRnd) * (1.0 - smoothstep(0.92, 1.0, k));
+        // as they crowd together each one gives less light, or a hundred thousand of them would be one white blot
+        gl_PointSize = clamp((1.6 + aRnd * aRnd * 2.6) * uPx * (1.0 - 0.4 * e) / -mv.z * 3.0, 1.0, 4.5 * uPx);
+        vCol = mix(aCol, vec3(1.25, 0.66, 0.28), smoothstep(0.0, 0.5, e)); vA = uShow * (0.35 + 0.65 * aRnd) * mix(1.0, 0.26, smoothstep(0.02, 0.55, e)) * (1.0 - smoothstep(0.92, 1.0, k));
       }`,
-    fragmentShader: `varying vec3 vCol; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA; gl_FragColor = vec4(vCol * a * 1.6, a); }`,
+    fragmentShader: `varying vec3 vCol; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA; gl_FragColor = vec4(vCol * a * 2.0, a); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
   });
   const points = new THREE.Points(g, mat);
