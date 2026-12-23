@@ -8,21 +8,22 @@ import inkFont from "@fontsource/im-fell-english/files/im-fell-english-latin-400
 import { makeFlame } from "./flame";
 import { lamps, type Dissolve } from "./light";
 import { makeOutside } from "./outside";
+import type { Album } from "./pictures";
 import { loadSet } from "./surfaces";
 
 const FX = -0.95;                                                  // the middle of the fireplace
 
 export type Room = Awaited<ReturnType<typeof buildRoom>>;
 
-export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManager) {
+export async function buildRoom(scene: THREE.Scene, manager: THREE.LoadingManager, book: Album) {
   const arch = new THREE.Group(), props = new THREE.Group(); scene.add(arch, props);
   const dissolves: Record<string, Dissolve> = {}, solid: Dissolve = { value: 0 }, sheet = makePage();
-  const { pivots, panes } = await loadSet("room", manager, lamps, {
+  const { pivots, panes } = await loadSet("room", manager, book, lamps, {
     burn: (k) => (k === "arch" ? solid : (dissolves[k] ??= { value: 0 })), home: (k) => (k === "arch" ? arch : props), bare: (_n, k) => k === "arch", drawn: { page: sheet.texture },
   });
 
   // ---------------------------------------------------------------- outside, fire, candles
-  const out = makeOutside(manager); scene.add(out.group);
+  const out = makeOutside(book); scene.add(out.group);
   const flames = [makeFlame(0.80, 1.28), makeFlame(0.66, 1.0, true)];
   flames[0].mesh.position.set(FX, 0.10, -1.72); flames[1].mesh.position.set(FX + 0.05, 0.12, -1.85); flames.forEach((f) => scene.add(f.mesh));
   const sparks = makeSparks(); scene.add(sparks);
