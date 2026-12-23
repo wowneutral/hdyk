@@ -6,6 +6,7 @@
 // Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams, by way of Helioviewer.org.
 
 import * as THREE from "three";
+import { letGo } from "./pictures";
 
 const BASE = import.meta.env.BASE_URL;
 const narrow = () => innerWidth / innerHeight < 0.8;
@@ -31,7 +32,8 @@ export function clip(name: string): Clip {
     video, tex, get ready() { return (asked ??= get()); }, at: () => (exact ? shown : video.currentTime),
     play(from = 0) { video.currentTime = from; void video.play().catch(() => {}); },
     stop() { video.pause(); },
-    free() { video.pause(); video.removeAttribute("src"); video.load(); if (url) URL.revokeObjectURL(url); tex.dispose(); },
+    /** Give it back. Asking whether it is `ready` fetches it again. */
+    free() { asked = null; video.pause(); video.removeAttribute("src"); video.load(); if (url) URL.revokeObjectURL(url); url = ""; tex.dispose(); },
   };
 }
 
@@ -61,7 +63,9 @@ export function makeSunrise() {
         gl_FragColor = vec4(c * uAmt, solid * uAmt); }`,
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 30; mesh.visible = false;
-  return { mesh, film, amt: u.uAmt, edge: u.uEdge, zoom: u.uZoom, look: LOOK.value, setAspect(a: number) { u.uAspect.value = a; mesh.visible = u.uAmt.value > 0.001; } };
+  /** What anything laid over the film needs to know: where it is, how it becomes light, and where in it the loops are. */
+  const about = { tex: film.tex as THREE.Texture, edge: u.uEdge, zoom: u.uZoom, amt: u.uAmt, size: u.uSize.value, light: new THREE.Vector2((888 - 960 + CX) / W, 0.455), middle: CX, radius: R, edgeAt: EDGE / H };
+  return { mesh, film, about, amt: u.uAmt, edge: u.uEdge, zoom: u.uZoom, look: LOOK.value, setAspect(a: number) { u.uAspect.value = a; mesh.visible = u.uAmt.value > 0.001; } };
 }
 
 // ---------------------------------------------------------------- the long pull back
@@ -110,8 +114,8 @@ export function makeLeaving(radius: number) {
 }
 
 /** A blinding point of light: a glare worked out from the way light bends round a pupil, stored as a logarithm. */
-export function makeGlare(size = 1) {
-  const tex = new THREE.TextureLoader().load(`${BASE}tex/glare.png`); tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = true;
+export function makeGlare(size = 1, soft = false) {
+  const tex = letGo(new THREE.TextureLoader().load(`${BASE}tex/glare.png`)); tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = true;
   const u = { tMap: { value: tex }, uAmt: { value: 0 }, uSize: { value: size }, uTint: { value: new THREE.Color(1, 0.93, 0.82) }, uTurn: { value: 0 } };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending,
@@ -119,7 +123,9 @@ export function makeGlare(size = 1) {
     vertexShader: `uniform float uSize; varying vec2 vUv; void main(){ vUv = uv; vec4 c = projectionMatrix * modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); float a = projectionMatrix[0][0] / projectionMatrix[1][1]; c.xy += position.xy * vec2(a, 1.0) * uSize * c.w; gl_Position = c; }`,
     fragmentShader: `uniform sampler2D tMap; uniform float uAmt, uTurn; uniform vec3 uTint; varying vec2 vUv;
       void main(){ vec2 p = vUv - 0.5; float s = sin(uTurn), k = cos(uTurn); p = mat2(k, -s, s, k) * p; vec3 e = texture2D(tMap, p + 0.5).rgb; vec3 I = (exp(e * 16.811) - 1.0) * 5e-8;
-        float r = length(vUv - 0.5) * 2.0; float fall = pow(max(0.0, 1.0 - r), 1.6); I = min(I * 1.5e4, vec3(5.0)) * fall + exp(-r * 9.0) * 0.09 * fall; gl_FragColor = vec4(I * uTint * uAmt, 1.0); }`,
+        float r = length(vUv - 0.5) * 2.0; float fall = pow(max(0.0, 1.0 - r), 1.6); I = min(I * 1.5e4, vec3(5.0)) * fall + exp(-r * 9.0) * 0.09 * fall;
+        ${soft ? "I = vec3(6.0 * smoothstep(0.060, 0.022, r) + 1.25 * exp(-r * 24.0) + 0.26 * exp(-r * 8.5) + 0.060 * exp(-r * 3.0)) * fall; I *= mix(vec3(1.0), uTint, smoothstep(0.03, 0.16, r));" : ""}                 // no spikes: only light spilling into the lens
+        gl_FragColor = vec4(I * uTint * uAmt, 1.0); }`,
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 21; mesh.visible = false;
   return { mesh, amt: u.uAmt, size: u.uSize, tint: u.uTint.value, turn: u.uTurn, update() { mesh.visible = u.uAmt.value > 0.001; } };
