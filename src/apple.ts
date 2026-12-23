@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
+import { album } from "./pictures";
+import { free } from "./tidy";
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -17,7 +19,7 @@ export async function mountApple(host: HTMLElement) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.25;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.VSMShadowMap;
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, 0.1, 30), tl = new THREE.TextureLoader();
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, 0.1, 30), book = album("apple");
 
   const [g, hdr] = await Promise.all([new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}models/apple.glb`), new HDRLoader().loadAsync(`${BASE}hdri/study_night.hdr`)]);
   const pmrem = new THREE.PMREMGenerator(renderer), env = pmrem.fromEquirectangular(hdr).texture; hdr.dispose(); pmrem.dispose();
@@ -29,9 +31,9 @@ export async function mountApple(host: HTMLElement) {
   g.scene.position.set(-c.x, -box.min.y, -c.z);
   apple.scale.setScalar(1.6 / Math.max(size.x, size.y, size.z)); scene.add(apple);
   // the same pictures the study uses, so they are already here
-  const tex = (n: string, set: (t: THREE.Texture) => void, colour = false) => tl.loadAsync(`${BASE}tex/room/${n}.webp`).then((t) => { t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace; set(t); return t; });
+  const tex = (n: string, set: (t: THREE.Texture) => void, colour = false) => book.loadAsync(`room/${n}.webp`).then((t) => { t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace; set(t); return t; });
   const flat = (t: THREE.Texture) => { t.flipY = false; }, tile = (t: THREE.Texture) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1.5, 1.5); };
-  const [skin, bumps, gloss, woodD, woodN, woodR] = await Promise.all([tex("food_apple_01_diff", flat, true), tex("food_apple_01_nor_gl", flat), tex("food_apple_01_rough", flat), tex("wood_table_worn_d", tile, true), tex("wood_table_worn_n", tile), tex("wood_table_worn_r", tile)]);
+  const [skin, bumps, gloss, woodD, woodN, woodR] = await Promise.all([tex("food_apple_01_diff", flat, true), tex("food_apple_01_nor_gl", flat), tex("food_apple_01_rough", flat), tex("wood_table_worn_d", tile, true), tex("wood_table_worn_n", tile), tex("wood_table_worn_r", tile)]); book.close();
   const peel = new THREE.MeshStandardMaterial({ map: skin, normalMap: bumps, roughnessMap: gloss, roughness: 0.82 });
   g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.material = peel; } });
   const board = new THREE.MeshStandardMaterial({ map: woodD, normalMap: woodN, roughnessMap: woodR, color: new THREE.Color(0.95, 1.05, 1.3), roughness: 0.62, transparent: true });
@@ -52,7 +54,7 @@ export async function mountApple(host: HTMLElement) {
   const ro = new ResizeObserver(resize); ro.observe(host);
   const t0 = performance.now(); let last = t0;
   const frame = () => {
-    if (!alive || !host.isConnected) { alive = false; ro.disconnect(); env.dispose(); renderer.dispose(); return; }
+    if (!alive || !host.isConnected) { alive = false; ro.disconnect(); free(scene); env.dispose(); renderer.dispose(); renderer.forceContextLoss(); return; }
     const now = performance.now(), t = (now - t0) / 1000, dt = Math.min(0.05, (now - last) / 1000); last = now;
     dist += (zoomTo - dist) * (1 - Math.exp(-dt * 2.6));
     const near = (4.9 - dist) / 1.6;
