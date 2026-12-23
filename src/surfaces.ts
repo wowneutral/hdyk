@@ -5,9 +5,8 @@ import * as THREE from "three";
 import PARTS from "./roomparts.json";
 import { lit, type Dissolve, type Lamps } from "./light";
 import { loadPack } from "./pack";
-import { halve, small } from "./tidy";
+import type { Album } from "./pictures";
 
-const BASE = import.meta.env.BASE_URL;
 type RGB = [number, number, number];
 /** t: a set of photographs (colour, bumps, roughness). d, n: just one of them. c: what the colour is multiplied by. ro, m: how rough, how metallic. */
 type Surface = { t?: string; d?: string; n?: string; c: RGB; ro: number; m?: number; ns?: number; sheen?: RGB; cut?: number; ember?: "log" | "ash" };
@@ -39,11 +38,11 @@ type Part = { glass?: number; d?: string; n?: string; a?: string; r?: string; c?
  * burns it away; `drawn` supplies pictures that are painted live. Things that turn about their own axle come back in
  * `pivots`, and sheets of clear glass, which can't burn, in `panes`.
  */
-export async function loadSet(file: string, manager: THREE.LoadingManager, lamps: Lamps, o: { burn: (group: string) => Dissolve; home: (group: string) => THREE.Object3D; bare?: (name: string, group: string) => boolean; drawn?: Record<string, THREE.Texture> }) {
-  const tl = new THREE.TextureLoader(manager), cache = new Map<string, THREE.Texture>(), made = new Map<string, THREE.Material>();
+export async function loadSet(file: string, manager: THREE.LoadingManager, book: Album, lamps: Lamps, o: { burn: (group: string) => Dissolve; home: (group: string) => THREE.Object3D; bare?: (name: string, group: string) => boolean; drawn?: Record<string, THREE.Texture> }) {
+  const cache = new Map<string, THREE.Texture>(), made = new Map<string, THREE.Material>();
   const tex = (n: string, color: boolean, flip: boolean) => {
     let t = cache.get(n); if (t) return t;
-    t = tl.load(`${BASE}tex/room/${n}.webp`, small ? halve : undefined); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.flipY = flip; if (color) t.colorSpace = THREE.SRGBColorSpace; cache.set(n, t); return t;
+    t = book.load(`room/${n}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.flipY = flip; if (color) t.colorSpace = THREE.SRGBColorSpace; cache.set(n, t); return t;
   };
   const surface = (name: string, group: string, bare: boolean) => {
     const key = `${name}@${group}${bare ? "b" : ""}`; let m = made.get(key); if (m) return m;
