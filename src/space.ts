@@ -7,12 +7,10 @@ import { BloomEffect, EffectComposer, EdgeDetectionMode, EffectPass, SMAAEffect,
 import { GradeEffect } from "./fx";
 import { makeGlare, makeLeaving, makeSunrise } from "./sunfilm";
 import { pace } from "./pace";
-import { small } from "./tidy";
+import { album } from "./pictures";
+import { doze, small } from "./tidy";
 import { Text } from "troika-three-text";
-import labelFont from "@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff?url";
-import labelBold from "@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff?url";
-
-const BASE = import.meta.env.BASE_URL;
+import labelFont from "@fontsource/jost/files/jost-latin-400-normal.woff?url";
 
 /** Colour of a star from its surface temperature, so the constellation's stars look like real ones. */
 export function starColor(kelvin: number) {
@@ -40,7 +38,7 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 8000);
 
   // ---------------------------------------------------------------- the sky: a real all-sky map
-  const skyTex = new THREE.TextureLoader().load(`${BASE}tex/${small ? "sky_4k" : "sky_8k"}.jpg`, () => onReady());
+  const book = album("sky"), skyTex = book.load(small ? "sky_4k.jpg" : "sky_8k.jpg", onReady); book.close();
   skyTex.colorSpace = THREE.SRGBColorSpace;
   skyTex.anisotropy = 8; skyTex.wrapS = THREE.RepeatWrapping;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 96, 48), new THREE.ShaderMaterial({
@@ -55,18 +53,16 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
         vec3 c = texture2D(tSky, vec2(1.0 - u, v)).rgb; gl_FragColor = vec4(c * uExp * uDim, 1.0); }`,
   }));
   sky.rotation.set(0.9, 3.25, 0.45);   // the bright core of the Milky Way across the frame
+  const sky0 = sky.quaternion.clone(), UPY = new THREE.Vector3(0, 1, 0), turnQ = new THREE.Quaternion();
   scene.add(sky);
 
   // a sparse layer of near stars, so the sky has depth when the camera moves
   const stars = makeStars();
   scene.add(stars.points);
 
-  // ---------------------------------------------------------------- the galaxy, for the long zoom out after "I think"
-  const galaxy = makeGalaxy();
-  scene.add(galaxy.points);
   // the sun, as real footage: its edge for the opening titles, an eruption for the long pull back, and the glare
   // it shrinks to when it is only one star among the others. SUN is its radius in this scene's units.
-  const SUN = 0.324, sunrise = makeSunrise(), leaving = makeLeaving(SUN), glare = makeGlare(0.4);
+  const SUN = 0.324, sunrise = makeSunrise(), leaving = makeLeaving(SUN), glare = makeGlare(0.4, true);
   scene.add(sunrise.mesh, leaving.mesh, glare.mesh);
 
   // ---------------------------------------------------------------- the constellation
@@ -79,9 +75,9 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
 
   function glowMat(color: THREE.Color) {
     return new THREE.ShaderMaterial({
-      uniforms: { uColor: { value: color }, uAmt: { value: 0 }, uSize: { value: 1 }, uTime: { value: 0 } },
+      uniforms: { uColor: { value: color }, uAmt: { value: 0 }, uShade: { value: 1 }, uSize: { value: 1 }, uTime: { value: 0 } },
       vertexShader: `uniform float uSize; varying vec2 vUv; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0,0.0,0.0,1.0); mv.xy += position.xy * 2.4 * uSize; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform vec3 uColor; uniform float uAmt, uTime; varying vec2 vUv;
+      fragmentShader: `uniform vec3 uColor; uniform float uAmt, uShade, uTime; varying vec2 vUv;
         void main(){ vec2 p = vUv - 0.5; float r = length(p);
           float tw = 0.92 + 0.08 * sin(uTime * 3.1) * sin(uTime * 1.7 + 2.0);
           float core = 0.0007 / (r * r + 0.0004) * tw;
@@ -89,16 +85,16 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
           float spike = (exp(-abs(p.y) * 260.0) + exp(-abs(p.x) * 260.0)) * exp(-r * 9.0) * 0.55;
           float halo = exp(-r * 14.0) * 0.25;
           vec3 c = mix(uColor, vec3(1.0), clamp(core * 0.4, 0.0, 0.85)) * (core + spike + halo);
-          float a = clamp(core + spike + halo, 0.0, 1.0) * uAmt;
-          gl_FragColor = vec4(c * uAmt, a); }`,
+          float a = clamp(core + spike + halo, 0.0, 1.0) * uAmt * uShade;
+          gl_FragColor = vec4(c * uAmt * uShade, a); }`,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
     });
   }
 
   function label(s: string, size: number, bold = false) {
     const t = new Text();
-    t.text = s; t.font = bold ? labelBold : labelFont; t.fontSize = size; t.color = 0xf4f7ff; t.anchorX = "left"; t.anchorY = "middle";
-    t.maxWidth = 6; t.fillOpacity = 0; t.letterSpacing = 0.01;
+    t.text = s; t.font = labelFont; t.fontSize = size; t.color = bold ? 0xe6e6e6 : 0xd8d8d8; t.anchorX = "left"; t.anchorY = "middle";
+    t.maxWidth = 6; t.fillOpacity = 0; t.letterSpacing = 0.005;
     t.depthOffset = 0;
     t.sync();
     (t.material as THREE.Material).depthWrite = false;
@@ -114,7 +110,7 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
     (glow.material as THREE.ShaderMaterial).uniforms.uSize.value = opts.root ? 1.5 : 1;
     glow.renderOrder = 2;
     group.add(glow);
-    const text = label(s, opts.root ? 0.34 : 0.24, !!opts.root);
+    const text = label(s, opts.root ? 0.43 : 0.31, !!opts.root);
     text.position.set(0.22, 0, 0);
     group.add(text);
     con.add(group);
@@ -152,9 +148,10 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
     const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
     const p = { t: 0 };
     n.group.position.copy(start);
-    tl.to(n.text, { fillOpacity: 1, duration: 0.4 }, 0);
+    // it leaves from close to the camera, where its words would be huge and cut off: only the light flies, and the words come once it is nearly there
+    tl.to(n.text, { fillOpacity: 1, duration: 0.9, ease: "power1.inOut" }, dur * 0.66);
     tl.to(p, { t: 1, duration: dur, ease: "power2.inOut", onUpdate: () => { curve.getPoint(p.t, n.group.position); trail.emit(n.group.position, n.color, 2); } }, 0);
-    tl.to((n.glow.material as THREE.ShaderMaterial).uniforms.uAmt, { value: 1, duration: 0.9, ease: "power2.out" }, dur * 0.7);
+    tl.to((n.glow.material as THREE.ShaderMaterial).uniforms.uAmt, { value: 1, duration: dur * 0.6, ease: "power2.in" }, dur * 0.3);
     tl.add(() => { if (from) link(from.pos, n.pos); flare(n); }, dur * 0.92);
     return tl;
   }
@@ -177,6 +174,12 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
     const i = nodes.indexOf(n); if (i >= 0) nodes.splice(i, 1);
   }
 
+  /** The constellation goes out while a title is on screen and comes back after it, so the two never print on top of each other. */
+  function hush(on: boolean) {
+    nodes.forEach((n) => { gsap.to((n.glow.material as THREE.ShaderMaterial).uniforms.uAmt, { value: on ? 0 : 1, duration: 0.5, overwrite: true }); if (on) n.text.visible = false; else gsap.delayedCall(0.4, () => { n.text.visible = true; }); });
+    links.forEach((l) => gsap.to((l as THREE.Mesh).material as THREE.MeshBasicMaterial, { opacity: on ? 0 : 0.55, duration: 0.5 }));
+  }
+
   function clear() {
     nodes.splice(0).forEach((n) => { con.remove(n.group); n.text.dispose(); });
     links.splice(0).forEach((l) => con.remove(l));
@@ -188,7 +191,9 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
 
   // ---------------------------------------------------------------- camera rig: orbit a target, drift, follow the pointer a little
   const camUp = new THREE.Vector3(), camRight = new THREE.Vector3(), tmpW = new THREE.Vector3(), tmpO = new THREE.Vector3();
-  const rig = { target: new THREE.Vector3(0, 0, 0), dist: 12, yaw: 0.35, pitch: 0.12, drift: 1, fov: 50, offset: 1 };
+  const rig = { target: new THREE.Vector3(0, 0, 0), dist: 12, yaw: 0.35, pitch: 0.12, drift: 1, fov: 50, offset: 1, /** on a phone: how much higher the picture sits, and how much further off, so it stays clear of the words */ raise: 0, back: 1, /** and where on the screen the words begin: stars go out before they get there */ floor: 1e9 };
+  // a film can take the camera out of the rig's hands: a place, a point to look at, a lens, a lean, and how far the pointer may push it
+  const free = { on: false, pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 50, roll: 0, sway: 0 };
   const pointer = new THREE.Vector2(), ps = new THREE.Vector2();
   addEventListener("pointermove", (e) => pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
@@ -197,54 +202,59 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new BloomEffect({ luminanceThreshold: 0.75, luminanceSmoothing: 0.2, intensity: 1.1, mipmapBlur: true, radius: 0.7, resolutionScale: 0.5 });
-  composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.35, darkness: 0.55 }), new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new GradeEffect(new THREE.Vector3(-0.015, 0.0, 0.03), new THREE.Vector3(0.02, 0.01, -0.01))));
+  composer.addPass(new EffectPass(camera, bloom, new VignetteEffect({ offset: 0.35, darkness: 0.55 }), new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new GradeEffect(new THREE.Vector3(-0.015, 0.0, 0.03), new THREE.Vector3(0.02, 0.01, -0.01), 1.22)));
   // smoothing jagged edges has to come last, in a pass of its own: it reads the finished picture. Sharing a pass
   // made it read the raw one, and paint unlit pixels back in around everything bright.
   composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM, edgeDetectionMode: EdgeDetectionMode.COLOR })));
 
-  let w = 1, h = 1;
-  function resize() { w = canvas.clientWidth; h = canvas.clientHeight; renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; }
+  let w = 1, h = 1, running = true;
+  function resize() { w = canvas.clientWidth; h = canvas.clientHeight; camera.aspect = w / h; if (!running) return; renderer.setSize(w, h, false); composer.setSize(w, h); }
   new ResizeObserver(resize).observe(canvas); resize();
   const keep = pace(DPR, (r) => { renderer.setPixelRatio(r); setDots(r); resize(); });
 
   const clock = new THREE.Timer();
-  const listeners: ((t: number, dt: number) => void)[] = [];
-  let running = true;
+  const listeners: ((t: number, dt: number) => void)[] = [], befores: ((t: number) => void)[] = [], afters: (() => void)[] = [];
   const loop = (now: number) => {
     clock.update(now);
     const real = clock.getDelta(), dt = Math.min(real, 0.05), t = clock.getElapsed(); keep.frame(real);
     stars.update(t);
-    galaxy.update(t);
     trail.update(dt);
     ps.lerp(reduce.matches ? new THREE.Vector2() : pointer, 0.04);
     if (!reduce.matches) rig.yaw += dt * 0.012 * rig.drift;
-    const yaw = rig.yaw + ps.x * 0.08, pitch = rig.pitch + ps.y * 0.04;
+    const yaw = rig.yaw + ps.x * 0.08, pitch = rig.pitch + ps.y * 0.04, dist = rig.dist * rig.back;
     camera.position.set(
-      rig.target.x + Math.sin(yaw) * Math.cos(pitch) * rig.dist,
-      rig.target.y + Math.sin(pitch) * rig.dist,
-      rig.target.z + Math.cos(yaw) * Math.cos(pitch) * rig.dist,
+      rig.target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+      rig.target.y + Math.sin(pitch) * dist,
+      rig.target.z + Math.cos(yaw) * Math.cos(pitch) * dist,
     );
+    if (free.on) camera.position.copy(free.pos);
     // shift the picture beside the text (desktop) or above it (phone)
     const portrait = camera.aspect < 0.8;
-    const ox = portrait ? 0 : 0.12 * rig.offset, oy = portrait ? 0.23 * rig.offset : 0;
-    const base = rig.fov * (portrait ? 1.3 : 1);
+    const ox = portrait ? 0 : 0.12 * rig.offset, oy = portrait ? (0.23 + rig.raise) * rig.offset : 0;
+    const base = (free.on ? free.fov : rig.fov) * (portrait ? 1.3 : 1);
     // on a phone the picture also comes closer as it moves up out of the way of the words
     camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(base) / 2) * (1 + 2 * oy)) / Math.pow(portrait ? 1 + 0.32 * rig.offset : 1, 2)));
     camera.setViewOffset(w * (1 + 2 * ox), h * (1 + 2 * oy), 0, 2 * oy * h, w, h);
     camera.updateProjectionMatrix();
-    camera.lookAt(rig.target);
+    if (free.on) {
+      camera.up.set(0, 1, 0); camera.lookAt(free.look); camera.updateMatrix(); camUp.setFromMatrixColumn(camera.matrix, 1); camRight.setFromMatrixColumn(camera.matrix, 0);
+      camera.position.addScaledVector(camRight, ps.x * free.sway).addScaledVector(camUp, ps.y * free.sway * 0.6); camera.lookAt(free.look); if (free.roll) camera.rotateZ(free.roll);
+    } else camera.lookAt(rig.target);
+    // as the camera circles, the sky goes round with it and only sways a little behind, so the Milky Way never leaves the picture
+    if (!free.on) { const a = rig.yaw - 0.35; sky.quaternion.copy(sky0).premultiply(turnQ.setFromAxisAngle(UPY, a - 0.2 * Math.sin(a * 0.8) + 0.05)); }
     sky.position.copy(camera.position);      // the sky is infinitely far away: it never slides or runs out
     // labels keep a readable size on screen however far back the camera pulls
-    const k = Math.max(1, rig.dist / 12) * (camera.aspect < 0.8 ? 0.5 : 1);
+    const k = Math.max(1, dist / 12) * (camera.aspect < 0.8 ? 0.5 : 1);
     // stars that land on the same patch of sky would print their words on top of each other. Measure each
     // label on screen, go down the screen from the top, and push any label that would cover one already
     // placed down beneath it. Labels ease to their new place and ease back when the stars part.
     camUp.setFromMatrixColumn(camera.matrixWorld, 1); camRight.setFromMatrixColumn(camera.matrixWorld, 0);
     const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-    const items: { i: number; x: number; y: number; w: number; h: number; wpp: number }[] = [], side = nodes.map((n) => gap(n) * k), drop = nodes.map(() => 0);
+    const items: { i: number; x: number; y: number; w: number; h: number; wpp: number }[] = [], lights: { i: number; x: number; y: number; w: number; h: number }[] = [], side = nodes.map((n) => gap(n) * k), drop = nodes.map(() => 0);
     nodes.forEach((n, i) => {
       n.group.getWorldPosition(tmpW);
       const p = project(tmpW); if (!p.visible) return;
+      { const s = Math.min(1, Math.max(0, (rig.floor - p.y) / 30)), m = n.text.material as THREE.Material; (n.glow.material as THREE.ShaderMaterial).uniforms.uShade.value = s; if (m.opacity !== s) { m.transparent = true; m.opacity = s; } }
       const wpp = (2 * camera.position.distanceTo(tmpW) * tanH) / (h * (1 + 2 * oy));        // world units per screen pixel there
       const bb = (n.text as unknown as { textRenderInfo?: { blockBounds: number[] } }).textRenderInfo?.blockBounds;
       const wpx = bb ? ((bb[2] - bb[0]) * k) / wpp : 220, hpx = bb ? ((bb[3] - bb[1]) * k) / wpp : 18;
@@ -254,6 +264,7 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
       if (x + wpx > w - 8) { if (p.x - g - wpx >= 8) x = p.x - g - wpx; else { x = Math.max(8, w - 8 - wpx); y += g * 0.9; } }
       side[i] = (x - p.x) * wpp; drop[i] = (y - p.y) * wpp;
       items.push({ i, x, y, w: wpx + 10, h: Math.max(12, hpx) + 6, wpp });
+      const r = Math.max(9, (0.15 * ((n.glow.material as THREE.ShaderMaterial).uniforms.uSize.value as number) * k) / wpp); lights.push({ i, x: p.x - r, y: p.y, w: r * 2, h: r * 2 });
     });
     items.sort((a, b) => a.y - b.y);
     const placed: typeof items = [], push = nodes.map(() => 0);
@@ -262,6 +273,8 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
       for (let guard = 0, moved = true; moved && guard < 12; guard++) {
         moved = false;
         for (const q of placed) if (it.x < q.x + q.w && q.x < it.x + it.w && Math.abs(y - q.y) < (it.h + q.h) / 2 - 0.5) { y = q.y + (it.h + q.h) / 2; moved = true; }
+        // and no star may shine on top of another star's words
+        for (const q of lights) if (q.i !== it.i && it.x < q.x + q.w && q.x < it.x + it.w && Math.abs(y - q.y) < (it.h + q.h) / 2 - 0.5) { y = q.y + (it.h + q.h) / 2; moved = true; }
       }
       placed.push({ ...it, y });
       push[it.i] = (y - it.y) * it.wpp;
@@ -269,16 +282,16 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
     nodes.forEach((n, i) => {
       (n.glow.material as THREE.ShaderMaterial).uniforms.uTime.value = t + n.pos.x;
       n.text.quaternion.copy(con.quaternion).invert().multiply(camera.quaternion); n.text.scale.setScalar(k);
-      n.dy = (n.dy ?? 0) + (push[i] + drop[i] - (n.dy ?? 0)) * Math.min(1, dt * 6); n.dx = (n.dx ?? side[i]) + (side[i] - (n.dx ?? side[i])) * Math.min(1, dt * 6);
+      const dn = (push[i] + drop[i]) / k, sd = side[i] / k; n.dy = (n.dy ?? 0) + (dn - (n.dy ?? 0)) * Math.min(1, dt * 6); n.dx = (n.dx ?? sd) + (sd - (n.dx ?? sd)) * Math.min(1, dt * 6);   // kept in label sizes, so a fast pull back never drags the words over their star
       // the label's offset, along the screen's down direction, written in the star's own space
       n.group.getWorldPosition(tmpW);
-      tmpO.copy(tmpW).addScaledVector(camUp, -n.dy).addScaledVector(camRight, n.dx);
+      tmpO.copy(tmpW).addScaledVector(camUp, -n.dy * k).addScaledVector(camRight, n.dx * k);
       n.group.worldToLocal(tmpO);
       n.text.position.copy(tmpO);
     });
     listeners.forEach((f) => f(t, dt));
     leaving.update(); sunrise.setAspect(camera.aspect); glare.update();
-    composer.render(dt);
+    camera.updateMatrixWorld(); befores.forEach((f) => f(t)); composer.render(dt); afters.forEach((f) => f());
   };
   renderer.setAnimationLoop(loop);
 
@@ -288,11 +301,17 @@ export function buildSpace(canvas: HTMLCanvasElement, onReady: () => void) {
   }
 
   return {
-    renderer, scene, camera, rig, con, nodes, links, sky, stars, addNode, galaxy, sunrise, leaving, glare, SUN, starsDim: stars.dim, skyDim: (sky.material as THREE.ShaderMaterial).uniforms.uDim, link, rise, ignite, flare, remove, clear, trail, project,
+    renderer, scene, camera, rig, free, bloom, skyTex, dots, con, nodes, links, sky, stars, addNode, sunrise, leaving, glare, SUN, starsDim: stars.dim, skyDim: (sky.material as THREE.ShaderMaterial).uniforms.uDim, link, rise, ignite, flare, remove, clear, hush, trail, project,
     onFrame: (f: (t: number, dt: number) => void) => listeners.push(f),
-    pause(p: boolean) { if (p === !running) return; running = !p; renderer.setAnimationLoop(p ? null : loop); if (!p) keep.rest(); },
+    /** Work to do just before, and just after, each picture is drawn. */
+    around(before: (t: number) => void, after: () => void) { befores.push(before); afters.push(after); },
+    pause(p: boolean) { if (p === !running) return; running = !p; renderer.setAnimationLoop(p ? null : loop); if (p) doze(renderer, composer); else { resize(); keep.rest(); } },
     /** The page has finished loading: start judging the speed from here. */
     rest() { keep.rest(); },
+    /** Draw one picture now, whether or not anyone can see it. */
+    draw() { loop(performance.now()); },
+    /** Draw one picture, as if the clock stood at t. */
+    still(t: number) { loop(t * 1000); },
     snapshot() { composer.render(0); return renderer.domElement.toDataURL("image/jpeg", 0.92); },
   };
 }
@@ -371,78 +390,4 @@ function makeTrail() {
       g.attributes.position.needsUpdate = true; g.attributes.aLife.needsUpdate = true; g.attributes.aCol.needsUpdate = true;
     },
   };
-}
-
-// ---------------------------------------------------------------- the Milky Way from above, and you two thirds of the way out
-// The picture is the map-accurate Milky Way painted by Robert Hurt for NASA/JPL-Caltech and ESO. It is laid flat
-// and split into stacked sheets, the bright core thicker than the arms, so it has depth as the camera swings
-// over it. On top are stars placed by reading the picture: more where it is brighter, in the colour it has there.
-
-function makeGalaxy() {
-  const CENTER = new THREE.Vector3(-560, -40, -120), UP = new THREE.Vector3(0, 1, 0);
-  // in the picture the Sun is 0.228 of its width below the centre, so size and turn it to put that spot on you
-  const out = new THREE.Vector2(-CENTER.x, -CENTER.z), SIZE = out.length() / 0.228;
-  const group = new THREE.Group(), amt = { value: 0 }, time = { value: 0 };
-  group.position.copy(CENTER);
-  const tilt = new THREE.Group();
-  const toYou = CENTER.clone().negate().normalize();
-  const flat = new THREE.Vector3(toYou.x, 0, toYou.z).normalize();
-  const ax = new THREE.Vector3().crossVectors(UP, flat).normalize(), ny = new THREE.Vector3().crossVectors(toYou, ax).normalize();
-  tilt.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax, ny, toYou));    // local +z points at you
-  group.add(tilt);
-  const tex = new THREE.TextureLoader().load(`${BASE}tex/milkyway_4k.jpg`, (t) => addStars(t.image as HTMLImageElement));
-  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
-
-  const LAYERS = 9, geo = new THREE.PlaneGeometry(SIZE, SIZE); geo.rotateX(-Math.PI / 2);
-  for (let i = 0; i < LAYERS; i++) {
-    const h = (i / (LAYERS - 1)) * 2 - 1;
-    const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-      uniforms: { tMap: { value: tex }, uAmt: amt, uH: { value: Math.abs(h) } },
-      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform sampler2D tMap; uniform float uAmt, uH; varying vec2 vUv;
-        void main(){ if (uAmt < 0.002) discard;
-          // the arms are thin, so they live on the middle sheet alone; the sheets above and below carry only the
-          // glow of the core, blurred, which is what gives it a body
-          float mid = step(uH, 0.01), r = length(vUv - 0.5);
-          vec3 c = mix(textureLod(tMap, vUv, 6.5).rgb, texture2D(tMap, vUv).rgb, mid);
-          c = pow(c, vec3(1.35)) * 2.3;                                                 // deeper gaps between the arms
-          float bulge = exp(-r * r * 190.0);
-          float w = mix(bulge * smoothstep(bulge * 1.15, 0.0, uH) * 0.3, 1.0 - 0.35 * bulge, mid);
-          c *= w * smoothstep(0.5, 0.34, r) * (1.0 + 0.9 * exp(-r * r * 300.0));
-          gl_FragColor = vec4(c * uAmt * 1.25, 1.0); }`,
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    }));
-    m.position.y = h * SIZE * 0.022; m.frustumCulled = false; m.renderOrder = 1; tilt.add(m);
-  }
-
-  function addStars(img: HTMLImageElement) {
-    const S = 512, cv = document.createElement("canvas"); cv.width = cv.height = S;
-    const cx = cv.getContext("2d", { willReadFrequently: true })!; cx.drawImage(img, 0, 0, S, S);
-    const px = cx.getImageData(0, 0, S, S).data, cum = new Float32Array(S * S); let sum = 0;
-    for (let i = 0; i < S * S; i++) { const l = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 765; sum += Math.max(0, l - 0.22) ** 2.2; cum[i] = sum; }
-    const N = 90000, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), rnd = new Float32Array(N * 2);
-    for (let i = 0; i < N; i++) {
-      const t = Math.random() * sum; let lo = 0, hi = S * S - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < t) lo = m + 1; else hi = m; }
-      const u = ((lo % S) + Math.random()) / S - 0.5, v = (Math.floor(lo / S) + Math.random()) / S - 0.5, r = Math.hypot(u, v);
-      const thick = SIZE * (0.004 + 0.028 * Math.exp(-r * r * 160));
-      pos.set([u * SIZE, (Math.random() + Math.random() - 1) * thick, v * SIZE], i * 3);
-      const b = 0.55 + Math.random() * 0.6, mx = Math.max(px[lo * 4], px[lo * 4 + 1], px[lo * 4 + 2], 1);
-      for (let k = 0; k < 3; k++) col[i * 3 + k] = (0.35 + 0.65 * (px[lo * 4 + k] / mx)) * b;
-      rnd.set([Math.random(), Math.pow(Math.random(), 14)], i * 2);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("aCol", new THREE.BufferAttribute(col, 3)); g.setAttribute("aRnd", new THREE.BufferAttribute(rnd, 2));
-    const pts = new THREE.Points(g, new THREE.ShaderMaterial({
-      uniforms: { uAmt: amt, uTime: time, uPx: dots(1.75) },
-      vertexShader: `attribute vec3 aCol; attribute vec2 aRnd; uniform float uAmt, uTime, uPx; varying vec3 vC; varying float vA;
-        void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
-          float s = (1.1 + aRnd.y * 5.0) * uPx * 900.0 / -mv.z;                            // smaller than a pixel: dimmer, not smaller, so nothing crawls
-          gl_PointSize = clamp(s, 1.2 * uPx, 7.0 * uPx); vC = aCol;
-          vA = uAmt * min(1.0, s / (1.2 * uPx)) * (0.32 + 0.6 * aRnd.y) * (0.85 + 0.15 * sin(uTime * 1.5 + aRnd.x * 40.0)) * smoothstep(20.0, 160.0, -mv.z); }`,
-      fragmentShader: `varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA; gl_FragColor = vec4(vC * a, a); }`,
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    }));
-    pts.frustumCulled = false; pts.renderOrder = 2; tilt.add(pts);
-  }
-  return { points: group, amt, center: CENTER, update(t: number) { time.value = t; group.visible = amt.value > 0.002; } };
 }
