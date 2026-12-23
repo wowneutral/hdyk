@@ -4,8 +4,9 @@
 import * as THREE from "three";
 import {
   BloomEffect, Effect, EffectAttribute, EffectComposer, EffectPass, SMAAEffect, SMAAPreset, EdgeDetectionMode,
-  Pass, ToneMappingEffect, ToneMappingMode, VignetteEffect,
+  Pass, ToneMappingEffect, ToneMappingMode, VignetteEffect, DepthOfFieldEffect,
 } from "postprocessing";
+import { AirPass, ShutterPass } from "./air";
 
 const HASH = /* glsl */ `
 float h12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -58,9 +59,9 @@ class DreamEffect extends Effect {
  * lifted a touch the way a print never reaches true black, and fine grain that sits in the mid tones.
  */
 export class GradeEffect extends Effect {
-  constructor(shadow = new THREE.Vector3(-0.012, 0.004, 0.022), high = new THREE.Vector3(0.03, 0.01, -0.025)) {
+  constructor(shadow = new THREE.Vector3(-0.012, 0.004, 0.022), high = new THREE.Vector3(0.03, 0.01, -0.025), sat = 1) {
     super("GradeEffect", /* glsl */ `
-      uniform float uAmount; uniform vec3 uShadow, uHigh;
+      uniform float uAmount, uSat; uniform vec3 uShadow, uHigh;
       ${HASH}
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
         // work in a perceptual space (roughly gamma 2), where a curve and a tint behave the way the eye expects
@@ -71,9 +72,9 @@ export class GradeEffect extends Effect {
         v = mix(vec3(0.022, 0.02, 0.024) * uAmount, vec3(1.0), v);
         float g = h12(uv * resolution + fract(time * 7.13) * 431.7) - 0.5;
         v += g * 0.035 * (0.3 + l * (1.0 - l) * 2.4) * uAmount;
-        vec3 c = max(v, 0.0); c *= c;
+        vec3 c = max(v, 0.0); c *= c; c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uSat), 0.0);
         outputColor = vec4(c, inputColor.a);
-      }`, { uniforms: new Map<string, THREE.Uniform>([["uAmount", new THREE.Uniform(1)], ["uShadow", new THREE.Uniform(shadow)], ["uHigh", new THREE.Uniform(high)]]) });
+      }`, { uniforms: new Map<string, THREE.Uniform>([["uAmount", new THREE.Uniform(1)], ["uShadow", new THREE.Uniform(shadow)], ["uHigh", new THREE.Uniform(high)], ["uSat", new THREE.Uniform(sat)]]) });
   }
 }
 
@@ -164,7 +165,7 @@ export class SplitRenderPass extends Pass {
   constructor(scene: THREE.Scene, camera: THREE.Camera) {
     super("SplitRenderPass");
     this.sc = scene; this.cam = camera;
-    this.needsSwap = false;
+    this.needsSwap = false; this.needsDepthBlit = true;               // the air, the shutter and the lens all need to know how far away things are
   }
   /** Film somewhere else (the lab is a place of its own). */
   look(scene: THREE.Scene) { this.sc = scene; }
@@ -192,13 +193,18 @@ export function buildFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camer
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   const split = new SplitRenderPass(scene, camera);
   composer.addPass(split);
+  // the air in the room, then the shutter, then the lens, in the order light meets them
+  const air = new AirPass(camera, { lights: 6, scale: 0.4 }), shutter = new ShutterPass(camera), dof = new DepthOfFieldEffect(camera, { worldFocusDistance: 3, worldFocusRange: 1.5, bokehScale: 3, resolutionScale: 0.5 }), dofPass = new EffectPass(camera, dof);
+  composer.addPass(air); composer.addPass(shutter); composer.addPass(dofPass); dofPass.enabled = false;
+  /** Focus on something so many metres away. `blur` is how open the lens is; at zero everything is sharp, and it costs nothing. */
+  const focus = (dist: number, blur: number) => { dofPass.enabled = blur > 0.08; if (!dofPass.enabled) return; dof.cocMaterial.worldFocusDistance = dist; dof.cocMaterial.worldFocusRange = Math.max(0.12, dist * 0.62); dof.bokehScale = blur; };
   const bloom = new BloomEffect({ luminanceThreshold: 0.85, luminanceSmoothing: 0.35, intensity: 0.95, mipmapBlur: true, radius: 0.72, resolutionScale: 0.5 });
   composer.addPass(new EffectPass(camera, bloom));
   const dream = new DreamEffect(); const dreamPass = new EffectPass(camera, dream); composer.addPass(dreamPass);
   const ink = new InkEffect(); const inkPass = new EffectPass(camera, ink); composer.addPass(inkPass);
   const vat = new VatEffect(); const vatPass = new EffectPass(camera, vat); composer.addPass(vatPass);
   const vignette = new VignetteEffect({ offset: 0.28, darkness: 0.72 });
-  const grade = new GradeEffect();
+  const grade = new GradeEffect(undefined, undefined, 1.13);
   composer.addPass(new EffectPass(camera, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), grade, vignette));
   // smoothing jagged edges has to come last, in a pass of its own: it reads the finished picture. Sharing a pass
   // made it read the raw one, and paint unlit pixels back in around everything bright.
@@ -207,10 +213,10 @@ export function buildFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camer
   const u = (e: Effect, n = "uAmount") => e.uniforms.get(n)!;
   const amounts = { dream: u(dream), ink: u(ink), vat: u(vat), glitch: u(vat, "uGlitch"), scan: u(vat, "uScan") };
   return {
-    composer, split, bloom, vignette, grade, amounts,
+    composer, split, air, shutter, focus, bloom, vignette, grade, amounts,
     setSize(w: number, h: number) { composer.setSize(w, h); },
     /** Run every lens effect once, so their shaders are compiled now instead of stalling a frame later. */
-    warm() { dreamPass.enabled = inkPass.enabled = vatPass.enabled = true; composer.render(0.016); dreamPass.enabled = inkPass.enabled = vatPass.enabled = false; },
+    warm() { dofPass.enabled = shutter.enabled = dreamPass.enabled = inkPass.enabled = vatPass.enabled = true; composer.render(0.016); dofPass.enabled = shutter.enabled = dreamPass.enabled = inkPass.enabled = vatPass.enabled = false; },
     /** Turn off passes whose effect is at zero. */
     update() {
       dreamPass.enabled = amounts.dream.value > 0.001;
