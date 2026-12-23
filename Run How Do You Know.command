@@ -6,5 +6,5 @@ if ! command -v npm >/dev/null 2>&1; then
   read -n 1 -s -r -p "Press any key to close."
   exit 1
 fi
-[ -d node_modules ] || npm install
+npm install --no-audit --no-fund
 npm run dev -- --open
