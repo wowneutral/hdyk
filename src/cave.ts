@@ -7,11 +7,13 @@
 // a person and a tree. It is what is left when you keep only the points that lie inside all three outlines at once.
 
 import * as THREE from "three";
+import { album } from "./pictures";
 import { loadPack } from "./pack";
 import { free } from "./tidy";
 import { makeFlame } from "./flame";
+import { AirPass, makeMotes } from "./air";
 
-const BASE = import.meta.env.BASE_URL, RAD = Math.PI / 180;
+const RAD = Math.PI / 180;
 export const FIRE = new THREE.Vector3(-2.6, 2.48, 9.6), HANG = new THREE.Vector3(-1.61, 2.37, 4.98), SEAT = new THREE.Vector3(0, 1.3, 2.45);
 const SIZE = 1.18, FLOOR = 1.43;                                 // how tall the thing is; the ledge the fire burns on
 // the way out, from the fire to the mouth of the cave
@@ -50,7 +52,7 @@ const ROCK_FRAG = /* glsl */ `
     vec3 big = texture2D(tA, vP.xy * 0.067 + vP.zy * 0.041).rgb; c1 = pow(c1, vec3(2.2)) * mix(0.75, 1.45, smoothstep(0.12, 0.5, big.g)) * vD.a * 1.55; c1 = mix(c1, vec3(dot(c1, vec3(0.33))) * vec3(1.12, 1.0, 0.86), 0.25);
     vec3 V = normalize(cameraPosition - vP), L = normalize(uFireP - vP), E = undo(vF.rgb), H = normalize(L + V);
     float g = max(dot(N, L), 0.14), r = clamp(max(dot(n1, L), 0.0) / g, 0.0, 2.4), dark = shade(vP), crease = 0.62 + 0.38 * clamp(dot(n1, N) * 1.6 - 0.6, 0.0, 1.0);
-    vec3 di = E * vF.a, ind = E * (1.0 - vF.a); { vec2 w = (vP.xy - uPool.xy) / uPool.zw; float pool = mix(1.0, 0.10 + 0.90 * exp(-dot(w, w)), smoothstep(-4.0, -5.8, vP.z)); di *= pool; ind *= mix(1.0, 0.55 + 0.45 * pool, 0.8); ind *= 1.0 - uGloom * (1.0 - smoothstep(-4.6, -6.3, vP.z)); }
+    { float m = max(E.r, max(E.g, E.b)); E *= pow(clamp(m / 0.42, 0.02, 3.0), 0.42); } vec3 di = E * vF.a, ind = E * (1.0 - vF.a) * 0.86; { vec2 w = (vP.xy - uPool.xy) / uPool.zw; float pool = mix(1.0, 0.10 + 0.90 * exp(-dot(w, w)), smoothstep(-4.0, -5.8, vP.z)); di *= pool; ind *= mix(1.0, 0.55 + 0.45 * pool, 0.8); ind *= 1.0 - uGloom * (1.0 - smoothstep(-4.6, -6.3, vP.z)); }
     vec3 c = c1 * (di * r * (1.0 - dark) + ind * crease * (1.0 - 0.62 * dark)) * uFireC;
     c += di * uFireC * (1.0 - dark) * (0.05 * pow(max(dot(n1, H), 0.0), 46.0) + 0.012 * pow(max(dot(n1, H), 0.0), 9.0));            // a little damp
     vec3 K = normalize(uExit - vP); float gd = max(dot(N, K), 0.2), rd = mix(1.0, clamp(max(dot(n1, K), 0.0) / gd, 0.0, 2.0), 0.6); c += c1 * undo(vD.rgb) * uDay * rd * crease;
@@ -71,10 +73,10 @@ function keys(rows: number[][]) {
 }
 
 export async function buildCave(renderer: THREE.WebGLRenderer) {
-  const tl = new THREE.TextureLoader(), aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const tex = async (n: string, rep = true) => { const t = await tl.loadAsync(`${BASE}tex/${n}`); t.colorSpace = THREE.NoColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; return t; };
-  const [tA, nA, tB, nB, tView, bust, gltf] = await Promise.all([tex("rock_face_03_diff.webp"), tex("rock_face_03_nor.webp"), tex("rock_wall_03_diff.webp"), tex("rock_wall_03_nor.webp"), tex("vista.jpg", false), tl.loadAsync(`${BASE}tex/room/marble_bust_01_diff.webp`), loadPack("cave")]);
-  bust.flipY = false; bust.colorSpace = THREE.SRGBColorSpace;
+  const book = album("cave"), aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const tex = async (n: string, rep = true) => { const t = await book.loadAsync(n); t.colorSpace = THREE.NoColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; return t; };
+  const [tA, nA, tB, nB, tView, bust, gltf] = await Promise.all([tex("rock_face_03_diff.webp"), tex("rock_face_03_nor.webp"), tex("rock_wall_03_diff.webp"), tex("rock_wall_03_nor.webp"), tex("vista.jpg", false), book.loadAsync("room/marble_bust_01_diff.webp"), loadPack("cave")]);
+  book.close(); bust.flipY = false; bust.colorSpace = THREE.SRGBColorSpace;
   const get = (n: string) => { let m: THREE.Mesh | undefined; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && (o.name === n || o.parent?.name === n)) m = o as THREE.Mesh; }); const g = m!.geometry; const a = g.attributes.position; if (!(a.array instanceof Float32Array) || !m!.matrixWorld.equals(new THREE.Matrix4())) { const f = new Float32Array(a.count * 3), v = new THREE.Vector3(); for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a as THREE.BufferAttribute, i).applyMatrix4(m!.matrixWorld); v.toArray(f, i * 3); } g.setAttribute("position", new THREE.BufferAttribute(f, 3)); } return g; };
 
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.08, 400);
@@ -115,12 +117,12 @@ export async function buildCave(renderer: THREE.WebGLRenderer) {
 
   // ---------------------------------------------------------------- fire, sparks, dust
   const flame = makeFlame(1.9, 2.9); flame.mesh.position.set(FIRE.x, FLOOR + 0.02, FIRE.z); scene.add(flame.mesh);
-  const N = 150, sd = new Float32Array(N * 4); for (let i = 0; i < N * 4; i++) sd[i] = Math.random(); const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3)); sg.setAttribute("aS", new THREE.BufferAttribute(sd, 4));
+  const N = 420, sd = new Float32Array(N * 4); for (let i = 0; i < N * 4; i++) sd[i] = Math.random(); const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3)); sg.setAttribute("aS", new THREE.BufferAttribute(sd, 4));
   const sparks = new THREE.Points(sg, new THREE.ShaderMaterial({ uniforms: { ...shared, uPx: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: `attribute vec4 aS; uniform float uTime, uPx; varying float vA; void main(){ float k = fract(uTime * (0.16 + aS.w * 0.22) + aS.x); vec3 p = vec3(${FIRE.x}, ${FLOOR + 0.5}, ${FIRE.z}) + vec3((aS.y - 0.5) * 0.5, 0.0, (aS.z - 0.5) * 0.5);
-        p.y += k * (1.6 + aS.w * 2.4); p.x += sin(uTime * 1.7 + aS.x * 40.0 + k * 7.0) * 0.28 * k + (aS.y - 0.5) * k * 1.2; p.z += cos(uTime * 1.3 + aS.y * 40.0 + k * 6.0) * 0.28 * k; vA = smoothstep(0.0, 0.06, k) * pow(1.0 - k, 1.6) * step(0.35, aS.z);
-        vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = max(1.2, (0.012 + 0.014 * aS.w) * uPx / -mv.z); }`,
-    fragmentShader: `uniform vec3 uFireC; uniform float uExp; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(1.0, 0.42, 0.10) * 9.0 * vA * smoothstep(0.5, 0.1, d) * uFireC.r * min(uExp, 2.0), 1.0); }` }));
+        p.y += k * (1.6 + aS.w * 3.2); p.x += sin(uTime * 1.7 + aS.x * 40.0 + k * 7.0) * 0.28 * k + (aS.y - 0.5) * k * 1.2; p.z += cos(uTime * 1.3 + aS.y * 40.0 + k * 6.0) * 0.28 * k; vA = smoothstep(0.0, 0.06, k) * pow(1.0 - k, 1.6) * step(0.35, aS.z);
+        vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = max(1.5, (0.012 + 0.022 * aS.w * aS.w) * uPx / -mv.z); }`,
+    fragmentShader: `uniform vec3 uFireC; uniform float uExp; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(1.0, 0.36, 0.07) * 13.0 * vA * smoothstep(0.5, 0.1, d) * uFireC.r * min(uExp, 2.0), 1.0); }` }));
   sparks.frustumCulled = false; scene.add(sparks);
   const M = 900, dg = new THREE.BufferGeometry(), dp = new Float32Array(M * 3); for (let i = 0; i < M; i++) { const up = i > 520; if (up) { const k = Math.random() * (WAY.length - 2), a = WAY[Math.floor(k)], b = WAY[Math.floor(k) + 1]; dp.set([a.x + (b.x - a.x) * (k % 1) + (Math.random() - 0.5) * 2.4, a.y + (b.y - a.y) * (k % 1) + (Math.random() - 0.4) * 2, a.z + (b.z - a.z) * (k % 1)], i * 3); } else dp.set([(Math.random() - 0.5) * 11, Math.random() * 4.6 + 0.2, Math.random() * 15 - 5.5], i * 3); }
   dg.setAttribute("position", new THREE.BufferAttribute(dp, 3));
@@ -130,14 +132,23 @@ export async function buildCave(renderer: THREE.WebGLRenderer) {
     fragmentShader: `uniform float uExp; varying vec3 vC; void main(){ gl_FragColor = vec4(vC * 0.5 * smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5)) * uExp, 1.0); }` }));
   dust.frustumCulled = false; scene.add(dust);
 
+  // ---------------------------------------------------------------- the air: smoke off the fire. The light has to cross it to reach the wall, and so do the shadows
+  const air = new AirPass(camera, { lights: 1, scale: 0.42, uniforms: { ...shared, tShade: { value: shadeRT.texture }, uShadeM: { value: shadeM }, uShade: ru.uShade, uBeam: { value: 1 } },
+    march: /* glsl */ `uniform sampler2D tShade; uniform mat4 uShadeM; uniform vec3 uFireP, uFireC, uExit; uniform float uShade, uBeam, uDay, uExp;
+      float past(vec3 p){ if (uShade < 0.01) return 0.0; vec4 q = uShadeM * vec4(p, 1.0); if (q.w < 4.5) return 0.0; vec2 u = q.xy / q.w * 0.5 + 0.5; if (min(u.x, u.y) < 0.005 || max(u.x, u.y) > 0.995) return 0.0; return texture(tShade, u).r * smoothstep(4.5, 5.1, q.w) * min(1.0, uShade * 1.1); }
+      //MARCH
+      { float far = min(len, 15.0), dt = far / 30.0, t = dt * j; vec3 a = vec3(0.0); for (int i = 0; i < 30; i++) { vec3 p = o + d * t, L = uFireP - p; float r2 = dot(L, L), s = smoke(p * 1.5); s = smoothstep(0.30, 0.82, s); s = 0.16 + 1.5 * s * s; float g = dot(d, L) / max(sqrt(r2), 0.01), ph = 0.45 + 1.25 * pow(max(0.0, 0.5 + 0.5 * g), 4.0);      // smoke throws light on the way it was going
+          a += uFireC * s * ph * (1.0 - 0.96 * past(p)) / (0.5 + r2 * 0.55); t += dt; } air += a * dt * 0.030 * uBeam; }` });
+  const motes = makeMotes(90, 2.6); scene.add(motes.mesh);
+
   // ---------------------------------------------------------------- the camera: a seat you can't leave, then the way out
   const st = { turn: 28, spin: 0, shade: 1, fire: 1, offset: 1, mode: "seat" as "seat" | "film" | "picture", t: 0, exp: 1.55 };
   const pointer = new THREE.Vector2(), ps = new THREE.Vector2(); addEventListener("pointermove", (e) => pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
   const reduce = matchMedia("(prefers-reduced-motion: reduce)"), way = new THREE.CatmullRomCurve3([new THREE.Vector3(1.35, 2.75, 5.3), new THREE.Vector3(1.75, 3.0, 7.4), new THREE.Vector3(2.65, 3.3, 9.6), ...WAY.map((p) => p.clone().add(new THREE.Vector3(0, 0.3, 0)))], false, "centripetal");
   const OUT = 26.06, TURNED = 50.08;                                   // when the light breaks, and when it turns out to be a wall (seconds into the music)
   // time, x, y, z, turn (180 faces the wall, 0 faces the fire), tilt, lens, exposure
-  const first = keys([[0, 0, 1.3, 2.45, 177.5, 6.2, 50, 1.55], [1.6, 0, 1.3, 2.45, 177.5, 6.2, 50, 1.55], [5.4, -0.55, 1.9, 2.15, 22, 9, 50, 0.52], [7.6, -1.0, 2.40, 1.25, -11.6, 1.2, 46, 0.20], [11.4, -1.02, 2.46, 1.75, -12.1, 0.2, 42, 0.155], [13.6, -0.1, 2.72, 3.6, -19, 0, 50, 0.145], [15.2, 1.35, 2.75, 5.3, -36, 0, 58, 0.17]]);
-  const along = keys([[15.2, 0], [18, 0.16], [21.5, 0.5], [24.6, 0.86], [26.4, 0.965], [29.5, 1]]), eyes = keys([[15.2, 58, 0.17, -47, -2], [16.6, 60, 0.27, -46, -1], [18.6, 63, 1.1, -4, 6], [20.5, 64, 3.2, 4, 12], [23.6, 62, 3.4, 12, 9], [25.2, 58, 5.5, 2, 5], [26.0, 56, 16, 0, 3], [26.5, 55, 13, -1, 2], [29.4, 50, 0.95, -4, 1.5], [36, 46, 0.86, -3, 1.0], [44, 44, 0.84, 2.2, 0.4], [48.4, 44, 0.84, 3.2, 0.2], [70, 44, 0.84, 3.2, 0.2]]);
+  const first = keys([[0, 0, 1.3, 2.45, 177.5, 6.2, 50, 1.55], [1.6, 0, 1.3, 2.45, 177.5, 6.2, 50, 1.55], [5.4, -0.55, 1.9, 2.15, 22, 9, 50, 0.26], [7.6, -1.0, 2.40, 1.25, -11.6, 1.2, 46, 0.082], [11.4, -1.02, 2.46, 1.75, -12.1, 0.2, 42, 0.066], [13.6, -0.1, 2.72, 3.6, -19, 0, 50, 0.066], [15.2, 1.35, 2.75, 5.3, -36, 0, 58, 0.095]]);
+  const along = keys([[15.2, 0], [18, 0.16], [21.5, 0.5], [24.6, 0.86], [26.4, 0.965], [29.5, 1]]), eyes = keys([[15.2, 58, 0.095, -47, -2], [16.6, 60, 0.19, -46, -1], [18.6, 63, 1.1, -4, 6], [20.5, 64, 3.2, 4, 12], [23.6, 62, 3.4, 12, 9], [25.2, 58, 5.5, 2, 5], [26.0, 56, 16, 0, 3], [26.5, 55, 13, -1, 2], [29.4, 50, 0.95, -4, 1.5], [36, 46, 0.86, -3, 1.0], [44, 44, 0.84, 2.2, 0.4], [48.4, 44, 0.84, 3.2, 0.2], [70, 44, 0.84, 3.2, 0.2]]);
   const back = keys([[0, 0.35, 2.75, -1.18, 0, 0], [0.7, 0.35, 2.75, -1.18, 0, 0], [6.5, 0.2, 2.2, 1.4, 1.2, 0.8], [13, 0.05, 1.62, 3.35, 3.4, 1]]);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
   let w = 1, h = 1, flick = 1, picked = false; const jit = new THREE.Vector3();
@@ -169,6 +180,11 @@ export async function buildCave(renderer: THREE.WebGLRenderer) {
     }
     const pic = st.mode === "picture"; shared.uPic.value = pic ? (0.92 + 0.10 * (flick - 1) * 6 * ru.uRelief.value) * (1 - 0.30 * ru.uRelief.value) : 0; if (pic) { shared.uFireC.value.multiplyScalar(0.05); exp *= 1 + 0.35 * ru.uRelief.value; ru.uShade.value = 0; }
     flame.mesh.visible = !pic && camera.position.z < 13; sparks.visible = flame.mesh.visible; outside.visible = !pic; flame.update(camera, flick * st.fire * 1.35);
+    { const lit = pic ? 0 : st.fire; (air.u.uBeam as { value: number }).value = lit * (st.mode === "seat" ? 1.7 : 1.9) * (st.mode === "seat" ? 1 : 1 - THREE.MathUtils.smoothstep(camera.position.z, 10.5, 14.5)); motes.u.uAmt.value = (pic ? 0.25 : camera.position.z < 13 ? 1.4 : 0.9) * Math.min(exp, 1.6);
+      if (pic || camera.position.z > 13) motes.u.uC.value.setRGB(0.75, 0.82, 0.95); else motes.u.uC.value.setRGB(1, 0.46, 0.15); motes.update(camera, t, h);
+      // out of the cave: beams stream from the bright mouth of it, and later from the sun over the headland
+      const s = st.t, film = st.mode === "film"; q.copy(shared.uExit.value); if (film && s > 25.5) q.set(-0.055, 0.135, 1).normalize().multiplyScalar(100).add(camera.position); camera.updateMatrixWorld(); q.project(camera); (air.u.uRayAt.value as THREE.Vector2).set(q.x * 0.5 + 0.5, q.y * 0.5 + 0.5); const on = q.z < 1 && Math.abs(q.x) < 2 && Math.abs(q.y) < 2 ? 1 : 0;
+      air.u.uRay.value = film ? on * (THREE.MathUtils.smoothstep(s, 17.6, 20.5) * (1 - THREE.MathUtils.smoothstep(s, 25.0, 26.4)) * 0.9 + THREE.MathUtils.smoothstep(s, 28.5, 33) * 0.13) : 0; air.u.uRayMin.value = s > 25.5 ? 1.3 : 0.9; (air.u.uRayC.value as THREE.Color).setRGB(1, 0.95, 0.86); }
     shared.uExp.value = exp; outside.position.copy(camera.position);
     const ox = tall ? 0 : off * 0.13, oy = tall ? off * 0.16 : 0; camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan((fov * RAD) / 2) / (1 + 2 * oy))); camera.setViewOffset(w * (1 + 2 * ox), h * (1 + 2 * oy), 0, 2 * oy * h, w, h); camera.updateProjectionMatrix();
     const px = h / (2 * Math.tan((camera.fov * RAD) / 2)); (sparks.material as THREE.ShaderMaterial).uniforms.uPx.value = px; (dust.material as THREE.ShaderMaterial).uniforms.uPx.value = px;
@@ -178,5 +194,5 @@ export async function buildCave(renderer: THREE.WebGLRenderer) {
   const glow = () => (st.mode === "seat" ? 0.8 : st.mode === "picture" ? 0.35 : THREE.MathUtils.lerp(0.85, 0.35, THREE.MathUtils.smoothstep(st.t, 26.5, 31)));
   /** How close the shadow is to reading as something: the nearest shape, and how many degrees off it is. */
   function reads() { let best: { id: Shape; off: number } = { id: "bird", off: 999 }; const turn = ((st.turn % 180) + 180) % 180; for (const s of SHAPES) { let d = turn - s.at; if (d > 90) d -= 180; if (d < -90) d += 180; if (Math.abs(d) < Math.abs(best.off)) best = { id: s.id, off: d }; } return best; }
-  return { scene, camera, st, update, size, reads, glow, OUT, TURNED, flame, dispose() { shadeRT.dispose(); free(scene); } };
+  return { scene, camera, st, update, size, reads, glow, OUT, TURNED, flame, air, dispose() { shadeRT.dispose(); air.dispose(); free(scene); } };
 }
