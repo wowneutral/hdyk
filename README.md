@@ -2,9 +2,28 @@
 
 An interactive film about philosophical skepticism, made for the Hack Club Explorables Challenge.
 
+**[Play it here: hdyk.pages.dev](https://hdyk.pages.dev)**
+
+![A sunrise over the sea, drawn by the page](docs/sunrise.jpg)
+
+| | |
+|---|---|
+| ![A town at night by the sea](docs/night.jpg) | ![Two hands held up to the light](docs/hands.jpg) |
+
+![The ladder, against the stars](docs/ladder.jpg)
+
 You pick one thing you're sure of. The page keeps asking how you know it, until you run out of reasons. Then five famous thought experiments try to take it away: Plato's cave, Descartes's dream, Descartes's demon, Hume's sunrise, and the brain in a vat. At the end you see which answer to skepticism you gave, and where your own answers pull against each other.
 
 It takes about fifteen minutes. Along the way you turn a shadow until it means something, walk out of a cave, run reality checks on a dream, let a demon change your arithmetic, wait through nearly two million mornings for one that doesn't come, send signals to a brain in a jar, raise your hands with G. E. Moore, and slide the stakes on DeRose's bank case.
+
+## Built with
+
+- [TypeScript](https://www.typescriptlang.org) and [Vite](https://vite.dev)
+- [three.js](https://threejs.org) and WebGL 2, with shaders for the sky, the sea, the fire, the black hole and more
+- [GSAP](https://gsap.com) for motion, and the Web Audio API for sound
+- [Blender](https://www.blender.org) and Python for the light in the rooms and the cave
+
+It runs in any modern browser. Nothing to install, download or log in to.
 
 ## Run it
 
@@ -87,3 +106,10 @@ No AI generated images, music or sound are used. Most of the code was written wi
 - Robert Nozick, *Philosophical Explanations* (1981)
 - Keith DeRose, "Solving the Skeptical Problem" (1995)
 - David Lewis, "Elusive Knowledge" (1996)
+- Fritz Mauthner, *Beiträge zu einer Kritik der Sprache* (1901 to 1902)
+- Ludwig Wittgenstein, *Tractatus Logico-Philosophicus* (1921), 6.54
+- Armaan Seth's own paper, on [PhilArchive](https://philarchive.org/rec/SETTOQ)
+
+## License
+
+The code is under the [MIT License](LICENSE). The music, pictures, models, sounds and fonts belong to the people in the credits and keep their own licenses.
