@@ -20,7 +20,7 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
 
 const SKY = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D tA, tB, tWall; uniform vec2 uRes; uniform float uTime, uGA, uGB, uOut, uWall, uMacro, uFrame, uSpill, uFog, uGrain, uCell;
+uniform sampler2D tA, tB, tWall; uniform vec2 uRes; uniform float uTime, uGA, uGB, uOut, uWall, uMacro, uFrame, uSpill, uMove, uFog, uGrain, uCell;
 uniform vec4 uCam;    // where on the wall the camera looks (x, y), how much of it is in view, and how far the camera is tipped
 uniform vec4 uGrid;   // how many frames across, how many rows, how many in the last (oldest) row, and the first column
 uniform vec3 uShotA, uShotB, uShotM;  // how the whole wall is framed when it becomes one picture
@@ -30,13 +30,15 @@ float h2(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.3
 float ease(float a, float b, float x){ return smoothstep(a, b, x); }
 vec3 cell(float row, float k, vec2 f, float lod){ float e = min(0.5, 0.5 * exp2(lod) / uCell); f = clamp(f, e, 1.0 - e); return textureLod(tWall, vec2((k + f.x) / 16.0, 1.0 - (row + 1.0 - f.y) / 8.0), lod).rgb; }
 vec3 morning(vec2 id, vec2 f, float lod){
-  float a = h1(id + 7.0), b = h2(id + 3.0), c = h2(id * 1.7 + 11.0), row = floor(a * 8.0), ph = fract(b + uTime / (5.0 + 4.0 * c)), k = ph * 15.0, i = floor(k);
-  vec3 v = mix(cell(row, i, f, lod), cell(row, min(i + 1.0, 15.0), f, lod), k - i); return v * ease(1.0, 0.93, ph) * ease(0.0, 0.03, ph); }
-// a film that fills the screen has no edges: past the end of the picture its light carries on, out of focus, and is lost in the dark
-vec3 open(sampler2D t, vec2 uv){
-  vec2 d = max(max(-uv, uv - 1.0), 0.0) * vec2(1.0, 0.667); float k = dot(d, d); if (k <= 0.0) return texture(t, clamp(uv, 0.004, 0.996)).rgb; if (k > 0.07) return vec3(0.0);
-  vec2 m = clamp(uv, 0.004, 0.996), s = (d.y > d.x ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) * min(0.075, sqrt(k) * 0.9); vec3 c = vec3(0.0); for (float i = -4.0; i <= 4.0; i++) c += texture(t, clamp(m + s * i * 0.25, 0.004, 0.996)).rgb;
-  return c / 9.0 * exp(-k / 0.0115); }
+  float a = h1(id + 7.0), b = h2(id + 3.0), c = h2(id * 1.7 + 11.0), row = floor(a * 8.0), ph = fract(b + uTime / (13.0 + 9.0 * c)), k = ph * 15.0, i = floor(k);
+  vec3 v = mix(cell(row, i, f, lod), cell(row, min(i + 1.0, 15.0), f, lod), k - i); return v * (1.0 - smoothstep(0.88, 1.0, ph)) * smoothstep(0.0, 0.08, ph); }
+// a film that fills the screen has no edges: it is lost in the dark well before the picture ends, above and below. To the
+// sides, where there is nothing but sky, its light carries on a little way, out of focus
+vec3 open(sampler2D t, vec2 uv, float fade){
+  float d = max(max(-uv.x, uv.x - 1.0), 0.0); if (d > 0.22 || uv.y < 0.0 || uv.y > 1.0) return vec3(0.0);
+  float k = mix(1.0, smoothstep(0.015, 0.34, uv.y) * smoothstep(1.0, 0.90, uv.y), fade); if (d <= 0.0) return texture(t, clamp(uv, 0.004, 0.996)).rgb * k;
+  vec2 m = clamp(uv, 0.004, 0.996); vec3 c = vec3(0.0); for (float i = -4.0; i <= 4.0; i++) c += texture(t, clamp(m + vec2(0.0, min(0.05, d * 0.6) * i * 0.25), 0.004, 0.996)).rgb;
+  return c / 9.0 * exp(-d * d / 0.0085) * k; }
 float soft(vec2 p){ vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + 1.0), f.x), f.y); }
 // the lights go out: the faint ones first, and some districts before others
 vec3 lights(vec3 c, vec2 q){ if (uOut <= 0.0) return c; float n = soft(q * 7.0) * 0.6 + soft(q * 19.0 + 9.0) * 0.4, l = max(c.r, max(c.g, c.b)), less = uOut * (0.55 + 1.1 * n); return c * max(l - less, 0.0) / max(l, 1e-3) * (1.0 - uOut * uOut); }
@@ -48,18 +50,19 @@ void main(){
   vec3 c = vec3(0.0); float px = uCam.z / uRes.x, far = t / D;
   if (den > 0.004) {
     vec2 q = vec2(P.x, P.y * 1.5), id = floor(q), f = q - id; float pw = max(px * far, 1e-6), foot = pw * mix(1.0, far, 0.35);
-    if (uGB > 0.0) { vec2 b = uShotB.xy + (P - uShotA.xy) * (uShotB.z / uShotA.z); c += open(tB, vec2(b.x, b.y * 1.5)) * uGB; }
-    bool one = id == vec2(0.0); if (one || uSpill > 0.0) c += open(tA, q) * uGA * (one ? 1.0 : uSpill);
+    if (uGB > 0.0) { vec2 b = uShotB.xy + (P - uShotA.xy) * (uShotB.z / uShotA.z); c += open(tB, vec2(b.x, b.y * 1.5), 1.0) * uGB; }
+    bool one = id == vec2(0.0); if (one || uSpill > 0.0) c += open(tA, q, uSpill) * uGA * (one ? 1.0 : uSpill);
     if (!one && uWall > 0.0) {
       float col = id.x - uGrid.w; bool is = col >= 0.0 && col < uGrid.x && id.y >= 0.0 && id.y <= uGrid.y && (id.y > 0.0 || id.x < 0.0) && (id.y < uGrid.y || col < uGrid.z);
       float lod = clamp(log2(foot * uCell), 0.0, log2(uCell)), tiny = ease(0.10, 0.45, pw);
       if (is) {
-        vec3 m = morning(id, f, lod);
+        vec3 m = morning(id, f, lod); float still = 1.0 - uMove * smoothstep(0.12, 0.60, pw);      // frames too small to see would only sparkle as they go by
+        m = mix(vec3(0.050, 0.056, 0.072), m, 0.18 + 0.82 * still);
         // a thin dark line between one morning and the next, for as long as it can be seen
         vec2 e = min(f, 1.0 - f) * vec2(1.0, 0.667); float gap = smoothstep(0.012 - pw * 0.5, 0.012 + pw * 0.7, min(e.x, e.y)); m *= mix(gap, 0.93, ease(0.02, 0.12, pw));
         if (uMacro > 0.0) {
-          vec2 w = (vec2(col + 0.5, id.y + 0.5) - vec2(uGrid.x, uGrid.y) * 0.5) / uGrid.x * vec2(1.0, 0.667); vec2 u = uShotM.xy + w * uShotM.z; vec3 M = open(tB, vec2(u.x, u.y * 1.5));
-          float l = dot(m, vec3(0.3, 0.59, 0.11)); vec3 big = M * (0.70 + min(l, 0.6) * 1.5) + m * 0.10; big = mix(big, M * (1.04 + 0.52 * (h2(id + 21.0) - 0.5)) + m * 0.04, tiny);
+          vec2 w = (vec2(col + 0.5, id.y + 0.5) - vec2(uGrid.x, uGrid.y) * 0.5) / uGrid.x * vec2(1.0, 0.667); vec2 u = uShotM.xy + w * uShotM.z; vec3 M = open(tB, vec2(u.x, u.y * 1.5), 1.0);
+          float l = dot(m, vec3(0.3, 0.59, 0.11)); vec3 big = M * (0.70 + min(l, 0.6) * 1.5) + m * 0.10; big = mix(big, M * (1.04 + 0.52 * still * (h2(id + 21.0) - 0.5)) + m * 0.04, tiny);
           m = mix(m, big, uMacro); }
         c += m * uWall * exp(-max(0.0, far - 1.0) * uFog);
       } else if (id == vec2(1.0, 0.0)) {                                    // the next one. There is nothing in it
@@ -74,28 +77,23 @@ void main(){
 
 const HAND = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D tFilm, tOther, tSky; uniform vec2 uRes; uniform float uTime, uGrain, uIn, uSun, uSettled; uniform vec2 uUp;   // how far each hand is raised
-uniform vec4 uOne, uTwo;   // for each hand: where it stands (x of the hand, y of the bottom), how big, and how much it leans
-uniform vec2 uFade;
+uniform sampler2D tHand, tSky; uniform vec2 uRes, uTurn, uFade; uniform float uTime, uGrain, uIn, uSun, uSky;
+uniform vec4 uOne, uTwo;   // for each hand: the middle of it, the bottom of it, how big (all in screen heights), and how much it leans
 out vec4 o;
 float h2(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-// a screen is wider than the film. To the left of the hand the sky is stretched, a little more the further it goes, to reach the edge
-float reach(float x, float low){ float d = 0.40 - x, m = 0.40 - low; return d <= 0.0 || m < 0.39 ? x : 0.40 - d / (1.0 + d * (m / 0.385 - 1.0) / m); }
-vec2 at(vec2 p, vec4 h, float mid, float drop){ float r = uRes.x / uRes.y, H = h.z * 1.2667; vec2 d = vec2((p.x - h.x) * r, p.y - h.y); float a = h.w; d = mat2(cos(a), -sin(a), sin(a), cos(a)) * d; return vec2(mid + d.x / (h.z * 1.7778), d.y / H + drop); }
+// sixteen pictures of the hand, each turned a hair further than the last. White is where the light gets past it
+vec3 one(vec2 q, float i, float lod){ return textureLod(tHand, vec2((mod(i, 8.0) + q.x) / 8.0, 1.0 - (floor(i / 8.0) + 1.0 - q.y) / 2.0), lod).rgb; }
+vec3 turned(vec2 q, float t, float lod){ float i = floor(t); return mix(one(q, i, lod), one(q, min(15.0, i + 1.0), lod), t - i); }
+void put(inout vec3 c, vec3 sky, vec2 p, vec4 h, float t, float flip){
+  vec2 d = p - h.xy; float a = h.w; d = mat2(cos(a), -sin(a), sin(a), cos(a)) * d; vec2 q = vec2(0.5 + flip * d.x / (h.z * 0.8), d.y / h.z); if (q.x < 0.03 || q.x > 0.97 || q.y > 0.97) return;
+  q.y = max(q.y, 0.035); float lod = max(0.0, log2(640.0 / (h.z * uRes.y))); vec3 m = min(turned(q, t, lod) * 1.02, 1.0), soft = turned(q, t, 4.6);
+  c = c * m + sky * max(soft - m, 0.0) * 0.30 * uSun; }                                                        // and a little light spills round the edges
 void main(){
-  vec2 p = gl_FragCoord.xy / uRes; vec2 a = at(p, uOne, 0.675, 0.0), b = a; vec2 q = vec2(clamp(reach(a.x, at(vec2(0.0, p.y), uOne, 0.675, 0.0).x), 0.004, 0.996), clamp(a.y, 0.012, 0.996));
-  vec3 sky = texture(tSky, q).rgb, c = sky;
-  // the first hand: the film itself, but until it is all the way up, only what it does to the light, lower down
-  float d1 = 1.0 - uUp.x; vec2 l = vec2(q.x, a.y + d1 * 0.86);
-  if (uUp.x > 0.0) {
-    vec3 m = l.y > 1.0 ? vec3(1.0) : clamp(texture(tFilm, vec2(q.x, clamp(l.y, 0.012, 0.996))).rgb / max(texture(tSky, vec2(q.x, clamp(l.y, 0.012, 0.996))).rgb * 0.88, 0.02), 0.0, 1.0);
-    m = mix(vec3(1.0), m, smoothstep(0.30, 0.40, q.x) * smoothstep(-0.02, 0.0, a.x)); c = mix(sky * m, texture(tFilm, q).rgb, uSettled); }
-  // the second: the same hand turned over. It only ever takes light away, so the sun behind it is the same sun
-  if (uUp.y > 0.0) { vec4 h = uTwo; vec2 u = at(vec2(2.0 * h.x - p.x, p.y), h, 0.655, (1.0 - uUp.y) * 0.86); if (u.x > 0.0 && u.x < 1.0 && u.y < 1.0) c *= texture(tOther, vec2(u.x, max(u.y, 0.012))).rgb; }
-  float lum = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(c * 0.62, c, uSun) * (0.16 + 0.84 * uSun);
-  c = mix(c, c * c * (3.0 - 2.0 * c), 0.35);                                                                // a little more contrast
-  float down = smoothstep(uFade.x, uFade.y, p.y); c *= down;
-  vec2 v = p - 0.5; c *= 1.0 - 0.32 * smoothstep(0.35, 0.80, length(v));
+  vec2 s = gl_FragCoord.xy / uRes; float r = uRes.x / uRes.y; vec2 p = vec2(s.x * r, s.y);
+  vec2 q = r > 1.7778 ? vec2(s.x, 0.5 + (s.y - 0.5) * 1.7778 / r) : vec2(uSky + (s.x - 0.5) * r / 1.7778, s.y); vec3 sky = texture(tSky, clamp(q, 0.004, 0.996)).rgb, c = sky;
+  put(c, sky, p, uTwo, uTurn.y, -1.0); put(c, sky, p, uOne, uTurn.x, 1.0);
+  float lum = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(c * 0.62, c, uSun) * (0.16 + 0.84 * uSun); c = mix(c, c * c * (3.0 - 2.0 * c), 0.35);
+  c *= smoothstep(uFade.x, uFade.y, s.y); vec2 v = s - 0.5; c *= 1.0 - 0.32 * smoothstep(0.35, 0.80, length(v));
   c += (h2(gl_FragCoord.xy + fract(uTime * 7.31) * 517.0) - 0.5) * uGrain * (0.4 + 0.6 * sqrt(max(lum, 0.0)));
   o = vec4(max(c, 0.0) * uIn, 1.0); }`;
 
@@ -129,11 +127,11 @@ export function buildReel(canvas: HTMLCanvasElement) {
   function texture(mips = false) { const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
     for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; }
   /** A film and the picture of it on the card. It is only handed over again when there is a new frame. */
-  type Film = { clip: Clip; tex: WebGLTexture; drawn: number; ready: Promise<boolean> };
+  type Film = { clip: Clip; tex: WebGLTexture; drawn: number; ready: Promise<boolean>; /** 0 until the first frame from the new place is here */ in: number; wait: boolean };
   const films = new Map<string, Film>();
-  function film(name: string): Film { let f = films.get(name); if (!f) { const c = clip(name); films.set(name, (f = { clip: c, tex: texture(), drawn: -1, ready: c.ready })); } return f; }
-  function hand2card(f: Film | null, unit: number) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, f ? f.tex : blank); if (!f) return; const v = f.clip.video, t = f.clip.at() + v.currentTime * 1e-4; if (v.readyState >= 2 && t !== f.drawn) { f.drawn = t; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); } }
-  const blank = texture(); let wall: WebGLTexture | null = null, plate: WebGLTexture | null = null, cell = 256;
+  function film(name: string): Film { let f = films.get(name); if (!f) { const c = clip(name); films.set(name, (f = { clip: c, tex: texture(), drawn: -1, ready: c.ready, in: 1, wait: false })); } return f; }
+  function hand2card(f: Film | null, unit: number) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, f ? f.tex : blank); if (!f) return; const v = f.clip.video, t = f.clip.at(); f.in = f.wait ? 0 : Math.min(1, f.in + 0.12); if (v.readyState >= 2 && !v.seeking && t !== f.drawn) { f.drawn = t; f.wait = false; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); } }
+  const blank = texture(); let wall: WebGLTexture | null = null, plate: WebGLTexture | null = null, palms: WebGLTexture | null = null, cell = 256;
   async function picture(url: string, mips: boolean) {
     const img = new Image(); img.src = BASE + url; await img.decode(); const t = texture(mips); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); if (mips) gl.generateMipmap(gl.TEXTURE_2D); return { t, w: img.width };
   }
@@ -142,8 +140,8 @@ export function buildReel(canvas: HTMLCanvasElement) {
   /** The mornings. `a` and `b` are the two films that can be on the first frame at once; `b` is also what the whole wall turns into. */
   const st = { a: null as ShotName | null, b: null as ShotName | null, ga: 0, gb: 0, /** where the edge of the Earth sits, from the top */ level: 0.44, /** the same for the film that is coming in, if it is different */ levelB: null as number | null, /** how close */ near: 0, out: 0, wall: 0, macro: 0, frame: 0, spill: 1, fog: 0, /** 0: it backs straight away from the last morning. 1: it keeps the light in the middle of the picture */ aim: 0,
     /** the camera: 0 is one morning, 1 is all of them. `tip` is how far it leans, in degrees. */ back: 0, tip: 0, /** how far the picture is moved to the right, to leave room for the words */ side: 0, /** 1: on its way to tomorrow */ next: 0, foot: 0 };
-  const hs = { up: [0, 0] as [number, number], seen: [0, 0] as [number, number], sun: 0.5, in: 0, settled: 0, tall: false };
-  let mode: "sky" | "hand" | null = null, w = 2, h = 2, full = 1, ratio = 1, raf = 0, was = 0, time = 0, dead = false;
+  const hs = { up: [0, 0] as [number, number], seen: [0, 0] as [number, number], sun: 0.5, in: 0, tall: false };
+  let mode: "sky" | "hand" | null = null, w = 2, h = 2, full = 1, ratio = 1, raf = 0, was = 0, time = 0, move = 0, dead = false;
   const DPR = Math.min(devicePixelRatio, small ? 2 : 1.75);
   const size = () => { const W = canvas.clientWidth || innerWidth, H = canvas.clientHeight || innerHeight; w = Math.max(2, Math.round(W * DPR * ratio)); h = Math.max(2, Math.round(H * DPR * ratio)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } full = W / H; };
   const watch = new ResizeObserver(() => { if (mode) { size(); draw(0); } }); watch.observe(canvas); let speed = pace(DPR, (r) => { ratio = r / DPR; size(); });
@@ -158,6 +156,7 @@ export function buildReel(canvas: HTMLCanvasElement) {
     sky ??= program(SKY); const { p, u } = sky; gl.useProgram(p); const L = layout(full), A = st.a ? film(FILMS[st.a]) : null, B = st.b ? film(FILMS[st.b]) : null;
     hand2card(A, 0); hand2card(B, 1); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, wall ?? blank); gl.uniform1i(u("tA"), 0); gl.uniform1i(u("tB"), 1); gl.uniform1i(u("tWall"), 2);
     const f = framing(st.a ?? st.b ?? "one", st.level, st.near), tip = (st.tip * Math.PI) / 180, st0 = Math.sin(tip), ct = Math.cos(tip);
+    move += (((st.back > 0 && st.back < 1) || (st.next > 0 && st.next < 1) ? 1 : 0) - move) * 0.03; f.x += Math.sin(time * 0.11) * 0.006 * f.wide * (1 - st.back); f.y += Math.sin(time * 0.083) * 0.004 * f.wide * (1 - st.back);      // it is never quite still
     // the camera: as it backs away the newest row stays along the bottom of the screen, wherever the camera is leaning
     const k = Math.log(f.wide) * (1 - st.back) + Math.log(L.W) * st.back, wide = Math.exp(k), sb = -0.5 / full, tb = (wide * ct) / (ct - sb * st0), foot = f.y + f.wide * sb;      // foot: what is at the bottom of the screen at the start
     const pin = foot * Math.pow(1 - st.back, 2) - st.foot * wide, y = pin + wide * st0 - tb * (st0 + sb * ct); const m = framing(st.b ?? "one", st.level, 0), sunAt = SHOTS6[st.b ?? "one"], mx = 0, my = (0.5 * L.W) / full, sx = mx + ((sunAt.sun - m.x) / m.wide) * L.W, sy = my + ((sunAt.edge / 1.5 - m.y) / m.wide) * L.W, j = wide / L.W;
@@ -168,24 +167,22 @@ export function buildReel(canvas: HTMLCanvasElement) {
     else gl.uniform4f(u("uCam"), x, Y, wide, tip);
     const fb = framing(st.b ?? st.a ?? "one", st.levelB ?? st.level, st.near); gl.uniform3f(u("uShotA"), f.x, f.y, f.wide); gl.uniform3f(u("uShotB"), fb.x, fb.y, fb.wide);
     gl.uniform2f(u("uRes"), w, h); gl.uniform4f(u("uGrid"), L.W, L.rows, L.last, L.first); gl.uniform3f(u("uShotM"), m.x, m.y, m.wide);
-    for (const [n, v] of [["uTime", time], ["uGA", st.ga], ["uGB", st.back > 0 && st.macro > 0 ? 0 : st.gb], ["uOut", st.out], ["uWall", wall ? st.wall : 0], ["uMacro", st.macro], ["uFrame", st.frame], ["uSpill", st.spill], ["uFog", st.fog], ["uGrain", 0.030], ["uCell", cell]] as [string, number][]) gl.uniform1f(u(n), v);
+    for (const [n, v] of [["uTime", time], ["uGA", st.ga * (A?.in ?? 0)], ["uGB", st.back > 0 && st.macro > 0 ? 0 : st.gb * (B?.in ?? 0)], ["uOut", st.out], ["uWall", wall ? st.wall : 0], ["uMacro", st.macro], ["uFrame", st.frame], ["uSpill", st.spill], ["uMove", move], ["uFog", st.fog], ["uGrain", 0.030], ["uCell", cell]] as [string, number][]) gl.uniform1f(u(n), v);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  const LOOP: [number, number] = [7.40, 17.80];
   function drawHand(dt: number) {
-    hand ??= program(HAND); const { p, u } = hand; gl.useProgram(p); const F = film("hand"), M = film("hand2");
-    for (const i of [0, 1] as const) { hs.seen[i] += (hs.up[i] - hs.seen[i]) * Math.min(1, dt * 10); if (Math.abs(hs.up[i] - hs.seen[i]) < 0.0006) hs.seen[i] = hs.up[i]; }
-    // the film starts when the hand does, and once it has been all the way through it goes back and forth
-    const v = F.clip.video; if (hs.up[0] > 0 && v.paused) { void v.play().catch(() => {}); void M.clip.video.play().catch(() => {}); } if (v.currentTime > LOOP[1]) v.currentTime = LOOP[0]; if (hs.seen[0] === 0 && !v.paused) { v.pause(); v.currentTime = 0; }
-    M.clip.video.loop = true;
-    hand2card(F, 0); hand2card(M, 1); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, plate ?? blank); gl.uniform1i(u("tFilm"), 0); gl.uniform1i(u("tOther"), 1); gl.uniform1i(u("tSky"), 2);
-    const up = hs.seen.map((x) => 1 - Math.pow(1 - x, 2.2)), tall = full < 0.8; hs.settled += ((hs.seen[0] > 0.985 ? 1 : 0) - hs.settled) * Math.min(1, dt * 5); hs.sun += (Math.min(1, 0.50 + 0.36 * hs.seen[0] + 0.14 * hs.seen[1]) - hs.sun) * Math.min(1, dt * 3);
+    hand ??= program(HAND); const { p, u } = hand; gl.useProgram(p);
+    for (const i of [0, 1] as const) { hs.seen[i] += (hs.up[i] - hs.seen[i]) * Math.min(1, dt * 7); if (Math.abs(hs.up[i] - hs.seen[i]) < 0.0006) hs.seen[i] = hs.up[i]; }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, palms ?? blank); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, plate ?? blank); gl.uniform1i(u("tHand"), 0); gl.uniform1i(u("tSky"), 2);
+    hs.sun += (Math.min(1, 0.50 + 0.36 * hs.seen[0] + 0.14 * hs.seen[1]) - hs.sun) * Math.min(1, dt * 3);
     // on a wide screen they stand to the right of the words; on a tall one, side by side above them
-    const words = Math.min(0.46, 600 / innerWidth), big = tall ? 0.72 * full : Math.min(0.82, ((0.985 - words) * full) / (1.7778 * 0.41 * 1.80)), y = tall ? 0.50 : 0, sway = Math.sin(time * 0.5) * 0.004;
-    const gap = (big * 0.655) / full, one = tall ? 0.742 : 0.985 - (big * 1.7778 * 0.205) / full; gl.uniform4f(u("uOne"), one, y, big, 0); gl.uniform4f(u("uTwo"), one - gap, y - 0.012, big * 0.97, 0.05 + sway);
-    gl.uniform2f(u("uRes"), w, h); gl.uniform2f(u("uUp"), up[0], up[1]); gl.uniform2f(u("uFade"), tall ? 0.42 : -0.2, tall ? 0.60 : -0.1);
-    for (const [n, x] of [["uTime", time], ["uIn", hs.in], ["uSun", S(hs.sun)], ["uSettled", hs.settled], ["uGrain", 0.028]] as [string, number][]) gl.uniform1f(u(n), x);
+    const tall = full < 0.8, up = hs.seen.map((x) => 1 - Math.pow(1 - x, 2)), left = tall ? 0 : Math.min(0.46, 600 / innerWidth) * full, room = full - left, big = Math.min(tall ? 0.46 : 0.86, room / 1.22), floor = tall ? 0.50 : -0.02, mid = left + room / 2, off = big * 0.305;
+    // each one turns as it comes up, and is never quite still after
+    const put = (n: string, i: 0 | 1, x: number, s: number) => { const b = Math.sin(time * 0.62 + i * 2.1), rise = 1 - up[i]; gl.uniform4f(u(n), x, floor - rise * (floor + big * 1.05) + b * 0.003, big * s, (i ? -1 : 1) * (0.03 + rise * 0.22 + Math.sin(time * 0.43 + i) * 0.006)); return Math.max(0, Math.min(15, 1.5 + up[i] * 9 + b * 2.2 + Math.sin(time * 0.29 + i * 4) * 1.6)); };
+    gl.uniform2f(u("uTurn"), put("uOne", 0, mid + off, 1), put("uTwo", 1, mid - off, 0.97)); gl.uniform1f(u("uSky"), 0.64);
+    gl.uniform2f(u("uRes"), w, h); gl.uniform2f(u("uFade"), tall ? 0.42 : -0.2, tall ? 0.60 : -0.1);
+    for (const [n, x] of [["uTime", time], ["uIn", hs.in], ["uSun", S(hs.sun)], ["uGrain", 0.028]] as [string, number][]) gl.uniform1f(u(n), x);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   function draw(dt: number) { if (dead || gl.isContextLost()) return; gl.viewport(0, 0, w, h); if (mode === "sky") drawSky(); else if (mode === "hand") drawHand(dt); }
@@ -198,9 +195,9 @@ export function buildReel(canvas: HTMLCanvasElement) {
     /** Get the films for one scene ready. The rest can come later. */
     async mornings(names: ShotName[]) { const [t] = await Promise.all([wall ? null : picture(REEL_FILES.mornings, true), ...names.map((n) => film(FILMS[n]).ready)]); if (t && !dead) { wall = t.t; cell = t.w / 16; } sky ??= program(SKY); },
     ahead(names: ShotName[]) { names.forEach((n) => void film(FILMS[n])); },
-    async hand() { const [t] = await Promise.all([plate ? null : picture("tex/hand_sky.jpg", false), film("hand").ready, film("hand2").ready]); if (t && !dead) plate = t.t; hand ??= program(HAND); },
+    async hand() { const [t, m] = await Promise.all([plate ? null : picture("tex/hand_sky.jpg", false), palms ? null : picture("tex/hands.jpg", true)]); if (t && !dead) plate = t.t; if (m && !dead) palms = m.t; hand ??= program(HAND); },
     video: (n: ShotName) => film(FILMS[n]).clip.video,
-    play(n: ShotName, from = 0, rate = 1) { const v = film(FILMS[n]).clip; v.video.playbackRate = rate; v.play(from); },
+    play(n: ShotName, from = 0, rate = 1) { const f = film(FILMS[n]), v = f.clip.video; if (v.playbackRate !== rate) v.playbackRate = rate; if (Math.abs(v.currentTime - from) > 0.04) { f.wait = true; f.clip.play(from); } else void v.play().catch(() => {}); },
     stop(n: ShotName) { film(FILMS[n]).clip.stop(); },
     show(m: "sky" | "hand" | null) { mode = m; cancelAnimationFrame(raf); if (m) { was = 0; size(); speed = pace(DPR, (r) => { ratio = r / DPR; size(); }); raf = requestAnimationFrame(loop); } else for (const f of films.values()) f.clip.stop(); },
     /** Neither scene is wanted any more. */

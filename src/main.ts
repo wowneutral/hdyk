@@ -257,7 +257,7 @@ const arrive = <T extends { dispose(): void }>(p: Promise<T>, f: (t: T) => void)
 function fetchAhead(files: string[]) { files.forEach((f) => void fetch(import.meta.env.BASE_URL + f, { priority: "low" } as RequestInit).then((r) => r.blob()).catch(() => {})); }
 const CAVE_FILES = packed ? ["models/cave.pack", "tex/phone/cave.pack"] : ["models/cave.pack", "tex/rock_face_03_diff.webp", "tex/rock_face_03_nor.webp", "tex/rock_wall_03_diff.webp", "tex/rock_wall_03_nor.webp", "tex/vista.jpg"];
 const reelFilm = (n: string) => `film/${n}.${document.createElement("video").canPlayType('video/mp4; codecs="avc1.64002a"') !== "" ? "mp4" : "webm"}`;
-const DAWN_FILES = [REEL_FILES.mornings, ...["morning_night", "morning_1", "morning_2"].map(reelFilm)], HAND_FILES = ["tex/hand_sky.jpg", ...["hand", "hand2"].map(reelFilm)];
+const DAWN_FILES = [REEL_FILES.mornings, ...["morning_night", "morning_1", "morning_2"].map(reelFilm)], HAND_FILES = ["tex/hand_sky.jpg", "tex/hands.jpg"];
 
 /** What each part has to have ready: its sounds, its music, and files worth fetching before they are needed. */
 const KIT: { sounds: string[]; tracks: Track[]; files?: string[] }[] = [
@@ -941,7 +941,12 @@ function filmTo(n: ShotName, o: { from?: number; rate?: number; out?: number; in
   return gsap.to(E, { gb: 1, duration: D(o.in ?? 2.4), delay: D(o.delay ?? 0), ease: "sine.inOut", onComplete: () => { E.a = n; E.b = null; E.ga = 1; E.gb = 0; E.level = E.levelB ?? E.level; E.levelB = null; if (old && old !== n) R.stop(old); } }).then();
 }
 /** Keep a film level with the music it was cut to. A little out and it is nudged; a lot out and it is moved. */
-function hold(n: ShotName, t: number) { const v = REEL!.video(n), late = t - v.currentTime; if (v.readyState < 3 || v.ended) return; if (Math.abs(late) > 0.3) v.currentTime = t + 0.03; else v.playbackRate = 1 + Math.max(-0.2, Math.min(0.2, late * 1.2)); }
+let nudged = 0;
+function hold(n: ShotName, t: number) {
+  const v = REEL!.video(n), late = t - v.currentTime, now = performance.now(); if (v.readyState < 3 || v.ended || v.seeking || now - nudged < 400) return;
+  if (Math.abs(late) > 0.5) { nudged = now + 1200; v.currentTime = t + 0.05; return; }
+  const rate = Math.abs(late) < 0.06 ? 1 : late > 0 ? 1.12 : 0.88; if (v.playbackRate !== rate) { nudged = now; v.playbackRate = rate; }
+}
 
 async function tomorrowIntro() {
   void cinemaIn(0.8); sound.whoosh("down", 0.45);
@@ -1348,9 +1353,9 @@ function dropLadder() { LADDER?.free(); LADDER = null; }
 const CREAK = () => sound.play(`creak_${1 + Math.floor(Math.random() * 3)}`, { vol: 0.14, vary: 0.12, wet: 0.2 });
 async function ladderIntro() {
   void cinemaIn(0.8); sound.whoosh("up", 0.4); sound.quiet(4);
-  await black(1.2); chapter(8, "space"); const T = C.ladder;
+  await black(1.2); chapter(8, "space");
   sound.keepOnly(["snap_1", "snap_2", "snap_3", "snap_4", "creak_1", "creak_2", "creak_3", "wind", "sub"], ["stars", "return"]); dropLadder(); void music("stars", { fade: 6 });
-  await still(Promise.all([buildLadder(SP, T.steps.length).then((l) => { LADDER = l; }), sound.need(["snap_1", "snap_2", "snap_3", "snap_4", "creak_1"], ["return"])]));
+  await still(Promise.all([buildLadder(SP).then((l) => { LADDER = l; }), sound.need(["snap_1", "snap_2", "snap_3", "snap_4", "creak_1"], ["return"])]));
   SP.con.visible = false; place("space"); if (REEL) dropReel(); gsap.set("#scrim", { opacity: 1 }); document.body.dataset.scrim = ""; sound.amb("wind", 0.10, 5);
   LADDER!.show(true, () => { sound.play(`snap_${1 + Math.floor(Math.random() * 4)}`, { vol: 0.5, vary: 0.10, wet: 0.35 }); }); void lift(3.4);
   await rungPage(0); void cinemaOut();
@@ -1360,8 +1365,8 @@ async function rungPage(n: number) {
   const T = C.ladder, last = n === T.steps.length;
   if (last) return show(`${label(T.who)}<p class="body tale">${esc(T.top)}</p>${cta(T.throw, "throw")}`, { throw: () => void throwIt() });
   await show(`${label(T.who)}<p class="body tale">${esc(T.steps[n])}</p>${cta(T.climb, "up")}`, { up: async () => {
-    disable("button"); gsap.to($(".story .in"), { opacity: 0, duration: D(0.45) }); gsap.to("#scrim", { opacity: 0.12, duration: D(0.6) }); CREAK(); later(CREAK, 900);
-    await still(LADDER!.climb(n, D)); await wait(0.45); gsap.to("#scrim", { opacity: 1, duration: D(0.9) }); void rungPage(n + 1);
+    disable("button"); gsap.to($(".story .in"), { opacity: 0, duration: D(0.45) }); gsap.to("#scrim", { opacity: 0.12, duration: D(0.6) }); CREAK(); later(CREAK, 900); if (n === T.steps.length - 1) { sound.amb("wind", 0.24, 2); later(() => sound.amb("wind", 0.10, 4), 5200); }
+    await still(LADDER!.climb(n, D)); gsap.to("#scrim", { opacity: 1, duration: D(0.9) }); void rungPage(n + 1);
   } });
 }
 async function throwIt() {
