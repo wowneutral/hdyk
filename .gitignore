@@ -4,3 +4,5 @@ dist
 blender/renders
 blender/logs
 website.log
+__pycache__
+.wrangler

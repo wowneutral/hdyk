@@ -1,17 +1,15 @@
-// Two scenes made of real film, and nothing else.
+// Two scenes that fill the screen: the mornings, and the hands.
 //
-// The mornings (chapter six) are sunrises filmed from the International Space Station by the people on board. Each one is
-// a time lapse from NASA's Crew Earth Observations. To begin with one of them fills the screen. Then the camera lets go,
-// and it turns out to be one little frame on a wall of 1,826,213 of them, one for every morning since history began. The
-// wall isn't stored anywhere: for every pixel the shader works out which morning it is looking at, picks one of eight
-// sunrises for it and a moment in it, and reads that from one picture. Seen whole, the wall is a sunrise too.
+// The mornings (chapter six) are drawn from scratch, all of them, by dawn.ts. To begin with one of them fills the screen.
+// Then the camera lets go, and it turns out to be one little frame on a wall of 1,826,213 of them, one for every morning
+// since history began. The wall isn't stored anywhere: for every pixel the shader works out which morning it is looking at,
+// picks one of eight for it and a moment in it, and reads that from one picture. Seen whole, the wall is a sunrise too.
 //
-// The hand (chapter eight) is a real hand held up to the real sun, filmed by SHVETS production (Pexels). Dividing each
-// frame by the sky behind it leaves only how much light the hand lets through, so it can be lifted into the frame, and
-// the same hand, turned over, can come up beside it.
+// The hands (chapter eight) are a sculpted model lit from behind, saved as sixteen pictures that each turn a little further.
 
-import { clip, type Clip } from "./sunfilm";
+import { DAWN, SHOTS, dayBefore, makeDawn, type Dawn, type Shot, type ShotName } from "./dawn";
 import { pace } from "./pace";
+export type { ShotName };
 
 const BASE = import.meta.env.BASE_URL, small = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 1100;
 
@@ -20,7 +18,7 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
 
 const SKY = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D tA, tB, tWall; uniform vec2 uRes; uniform float uTime, uGA, uGB, uOut, uWall, uMacro, uFrame, uSpill, uMove, uFog, uGrain, uCell;
+uniform sampler2D tWall; uniform vec2 uRes; uniform float uTime, uGA, uGB, uWall, uMacro, uFrame, uSpill, uMove, uFog, uGrain, uCell;
 uniform vec4 uCam;    // where on the wall the camera looks (x, y), how much of it is in view, and how far the camera is tipped
 uniform vec4 uGrid;   // how many frames across, how many rows, how many in the last (oldest) row, and the first column
 uniform vec3 uShotA, uShotB, uShotM;  // how the whole wall is framed when it becomes one picture
@@ -32,16 +30,7 @@ vec3 cell(float row, float k, vec2 f, float lod){ float e = min(0.5, 0.5 * exp2(
 vec3 morning(vec2 id, vec2 f, float lod){
   float a = h1(id + 7.0), b = h2(id + 3.0), c = h2(id * 1.7 + 11.0), row = floor(a * 8.0), ph = fract(b + uTime / (13.0 + 9.0 * c)), k = ph * 15.0, i = floor(k);
   vec3 v = mix(cell(row, i, f, lod), cell(row, min(i + 1.0, 15.0), f, lod), k - i); return v * (1.0 - smoothstep(0.88, 1.0, ph)) * smoothstep(0.0, 0.08, ph); }
-// a film that fills the screen has no edges: it is lost in the dark well before the picture ends, above and below. To the
-// sides, where there is nothing but sky, its light carries on a little way, out of focus
-vec3 open(sampler2D t, vec2 uv, float fade){
-  float d = max(max(-uv.x, uv.x - 1.0), 0.0); if (d > 0.22 || uv.y < 0.0 || uv.y > 1.0) return vec3(0.0);
-  float k = mix(1.0, smoothstep(0.015, 0.34, uv.y) * smoothstep(1.0, 0.90, uv.y), fade); if (d <= 0.0) return texture(t, clamp(uv, 0.004, 0.996)).rgb * k;
-  vec2 m = clamp(uv, 0.004, 0.996); vec3 c = vec3(0.0); for (float i = -4.0; i <= 4.0; i++) c += texture(t, clamp(m + vec2(0.0, min(0.05, d * 0.6) * i * 0.25), 0.004, 0.996)).rgb;
-  return c / 9.0 * exp(-d * d / 0.0085) * k; }
-float soft(vec2 p){ vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + 1.0), f.x), f.y); }
-// the lights go out: the faint ones first, and some districts before others
-vec3 lights(vec3 c, vec2 q){ if (uOut <= 0.0) return c; float n = soft(q * 7.0) * 0.6 + soft(q * 19.0 + 9.0) * 0.4, l = max(c.r, max(c.g, c.b)), less = uOut * (0.55 + 1.1 * n); return c * max(l - less, 0.0) / max(l, 1e-3) * (1.0 - uOut * uOut); }
+${DAWN}uniform Day uA, uB;
 void main(){
   vec2 s = (gl_FragCoord.xy - 0.5 * uRes) / uRes.x;                       // in screen widths, from the middle
   // a ray from the camera to the wall. The camera swings round the point it looks at
@@ -50,8 +39,8 @@ void main(){
   vec3 c = vec3(0.0); float px = uCam.z / uRes.x, far = t / D;
   if (den > 0.004) {
     vec2 q = vec2(P.x, P.y * 1.5), id = floor(q), f = q - id; float pw = max(px * far, 1e-6), foot = pw * mix(1.0, far, 0.35);
-    if (uGB > 0.0) { vec2 b = uShotB.xy + (P - uShotA.xy) * (uShotB.z / uShotA.z); c += open(tB, vec2(b.x, b.y * 1.5), 1.0) * uGB; }
-    bool one = id == vec2(0.0); if (one || uSpill > 0.0) c += open(tA, q, uSpill) * uGA * (one ? 1.0 : uSpill);
+    if (uGB > 0.0) { vec2 b = uShotB.xy + (P - uShotA.xy) * (uShotB.z / uShotA.z); c += dawn(vec2(b.x, b.y * 1.5), px * uShotB.z / uShotA.z, uB) * uGB; }
+    bool one = id == vec2(0.0); if ((one || uSpill > 0.0) && uGA > 0.0) c += dawn(q, pw, uA) * uGA * (one ? 1.0 : uSpill);
     if (!one && uWall > 0.0) {
       float col = id.x - uGrid.w; bool is = col >= 0.0 && col < uGrid.x && id.y >= 0.0 && id.y <= uGrid.y && (id.y > 0.0 || id.x < 0.0) && (id.y < uGrid.y || col < uGrid.z);
       float lod = clamp(log2(foot * uCell), 0.0, log2(uCell)), tiny = ease(0.10, 0.45, pw);
@@ -61,7 +50,7 @@ void main(){
         // a thin dark line between one morning and the next, for as long as it can be seen
         vec2 e = min(f, 1.0 - f) * vec2(1.0, 0.667); float gap = smoothstep(0.012 - pw * 0.5, 0.012 + pw * 0.7, min(e.x, e.y)); m *= mix(gap, 0.93, ease(0.02, 0.12, pw));
         if (uMacro > 0.0) {
-          vec2 w = (vec2(col + 0.5, id.y + 0.5) - vec2(uGrid.x, uGrid.y) * 0.5) / uGrid.x * vec2(1.0, 0.667); vec2 u = uShotM.xy + w * uShotM.z; vec3 M = open(tB, vec2(u.x, u.y * 1.5), 1.0);
+          vec2 w = (vec2(col + 0.5, id.y + 0.5) - vec2(uGrid.x, uGrid.y) * 0.5) / uGrid.x * vec2(1.0, 0.667); vec2 u = uShotM.xy + w * uShotM.z; vec3 M = dawn(vec2(u.x, u.y * 1.5), 0.0012, uB);
           float l = dot(m, vec3(0.3, 0.59, 0.11)); vec3 big = M * (0.70 + min(l, 0.6) * 1.5) + m * 0.10; big = mix(big, M * (1.04 + 0.52 * still * (h2(id + 21.0) - 0.5)) + m * 0.04, tiny);
           m = mix(m, big, uMacro); }
         c += m * uWall * exp(-max(0.0, far - 1.0) * uFog);
@@ -70,7 +59,6 @@ void main(){
       }
     }
   }
-  c = lights(c, s);
   vec2 v = s * vec2(1.0, uRes.x / uRes.y); c *= 1.0 - 0.30 * smoothstep(0.35, 0.85, length(v));
   float g = h2(gl_FragCoord.xy + fract(uTime * 7.31) * 517.0) - 0.5; c += g * uGrain * (0.35 + 0.65 * sqrt(max(c.g, 0.0)));
   o = vec4(max(c, 0.0), 1.0); }`;
@@ -97,11 +85,7 @@ void main(){
   c += (h2(gl_FragCoord.xy + fract(uTime * 7.31) * 517.0) - 0.5) * uGrain * (0.4 + 0.6 * sqrt(max(lum, 0.0)));
   o = vec4(max(c, 0.0) * uIn, 1.0); }`;
 
-/** How each sunrise sits in its own frame: how high the edge of the Earth is, and where along it the sun comes up. */
-export const SHOTS6 = { night: { edge: 0.735, sun: 0.44 }, one: { edge: 0.300, sun: 0.36 }, two: { edge: 0.470, sun: 0.755 }, three: { edge: 0.420, sun: 0.80 }, cut: { edge: 0.500, sun: 0.60 }, late: { edge: 0.500, sun: 0.44 } };
-export type ShotName = keyof typeof SHOTS6;
-const FILMS: Record<ShotName, string> = { night: "morning_night", one: "morning_1", two: "morning_2", three: "morning_3", cut: "morning_cut", late: "morning_late" };
-export const REEL_FILES = { mornings: small ? "tex/mornings_m.jpg" : "tex/mornings.jpg" };
+export const REEL_FILES = { mornings: small ? "tex/mornings_m.jpg" : "tex/mornings.jpg", sky: "tex/sky.bin" };
 
 /** Every morning since history began: how they are laid out, so that all of them together have the shape of the screen. */
 export const ALL = 1826213;
@@ -126,11 +110,10 @@ export function buildReel(canvas: HTMLCanvasElement) {
 
   function texture(mips = false) { const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
     for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; }
-  /** A film and the picture of it on the card. It is only handed over again when there is a new frame. */
-  type Film = { clip: Clip; tex: WebGLTexture; drawn: number; ready: Promise<boolean>; /** 0 until the first frame from the new place is here */ in: number; wait: boolean };
-  const films = new Map<string, Film>();
-  function film(name: string): Film { let f = films.get(name); if (!f) { const c = clip(name); films.set(name, (f = { clip: c, tex: texture(), drawn: -1, ready: c.ready, in: 1, wait: false })); } return f; }
-  function hand2card(f: Film | null, unit: number) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, f ? f.tex : blank); if (!f) return; const v = f.clip.video, t = f.clip.at(); f.in = f.wait ? 0 : Math.min(1, f.in + 0.12); if (v.readyState >= 2 && !v.seeking && t !== f.drawn) { f.drawn = t; f.wait = false; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); } }
+  /** Each morning has a clock of its own. It can be stopped, slowed down or put anywhere. */
+  type Clock = { currentTime: number; playbackRate: number; on: boolean; /** clouds that had already gone by when it started */ gone: number };
+  const clocks = Object.fromEntries(Object.keys(SHOTS).map((n) => [n, { currentTime: 0, playbackRate: 1, on: false, gone: 0 }])) as Record<ShotName, Clock>;
+  let made: Dawn | null = null, making: Promise<void> | null = null;
   const blank = texture(); let wall: WebGLTexture | null = null, plate: WebGLTexture | null = null, palms: WebGLTexture | null = null, cell = 256;
   async function picture(url: string, mips: boolean) {
     const img = new Image(); img.src = BASE + url; await img.decode(); const t = texture(mips); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); if (mips) gl.generateMipmap(gl.TEXTURE_2D); return { t, w: img.width };
@@ -148,18 +131,21 @@ export function buildReel(canvas: HTMLCanvasElement) {
 
   /** How a film is framed so the edge of the Earth is at `level` down the screen, and the sun is near the middle of a tall one. */
   function framing(name: ShotName, level: number, near: number) {
-    const s = SHOTS6[name], tall = full < 0.8, wide = (tall ? 0.60 : Math.min(1, Math.max(0.80, full / 1.9))) * (1 - near * 0.10), x = Math.min(1 - wide / 2 + (tall ? 0.10 : 0), Math.max(wide / 2 - (tall ? 0.10 : 0), tall ? s.sun : 0.5 + (s.sun - 0.5) * 0.5)); return { x: x - st.side, y: s.edge / 1.5 - (0.5 - level) * (wide / full), wide };
+    const s = SHOTS[name], tall = full < 0.8, wide = (tall ? 0.60 : Math.min(1, Math.max(0.80, full / 1.9))) * (1 - near * 0.10), x = Math.min(1 - wide / 2 + (tall ? 0.10 : 0), Math.max(wide / 2 - (tall ? 0.10 : 0), tall ? s.sun : 0.5 + (s.sun - 0.5) * 0.5)); return { x: x - st.side, y: s.edge / 1.5 - (0.5 - level) * (wide / full), wide };
   }
   const S = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 
   function drawSky() {
-    sky ??= program(SKY); const { p, u } = sky; gl.useProgram(p); const L = layout(full), A = st.a ? film(FILMS[st.a]) : null, B = st.b ? film(FILMS[st.b]) : null;
-    hand2card(A, 0); hand2card(B, 1); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, wall ?? blank); gl.uniform1i(u("tA"), 0); gl.uniform1i(u("tB"), 1); gl.uniform1i(u("tWall"), 2);
-    const f = framing(st.a ?? st.b ?? "one", st.level, st.near), tip = (st.tip * Math.PI) / 180, st0 = Math.sin(tip), ct = Math.cos(tip);
+    sky ??= program(SKY); const { p, u } = sky; gl.useProgram(p); const L = layout(full), A = st.a, B = st.b; if (!made) return; made.use(u);
+    // when the days are flying by, the one before is still there for a moment, in whichever of the two places is free
+    const old = (A === "cut" && !B) || (B === "cut" && st.ga < 0.01) ? dayBefore(clocks.cut.currentTime) : null, inA = old && B === "cut", inB = old && A === "cut"; let ga = A ? st.ga : 0, gb = B ? st.gb : 0; if (inA) { ga = gb * old!.left; gb -= ga; } if (inB) { gb = ga * old!.left; ga -= gb; }
+    for (const [n, k] of [["uA", inA ? "cut" : A], ["uB", inB ? "cut" : B]] as const) { const s: Shot = SHOTS[k ?? "one"], c = clocks[k ?? "one"], m = (n === "uA" && inA) || (n === "uB" && inB) ? old! : s.at(c.currentTime); made.put(u, n, m.d, { sun: m.sun, x: s.sun, edge: s.edge, gone: m.gone + c.gone, time, out: st.out, expo: Math.pow(1 - st.out, 1.5) }); }
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, wall ?? blank); gl.uniform1i(u("tWall"), 2);
+    const f = framing(inA ? "cut" : st.a ?? st.b ?? "one", st.level, st.near), tip = (st.tip * Math.PI) / 180, st0 = Math.sin(tip), ct = Math.cos(tip);
     move += (((st.back > 0 && st.back < 1) || (st.next > 0 && st.next < 1) ? 1 : 0) - move) * 0.03; f.x += Math.sin(time * 0.11) * 0.006 * f.wide * (1 - st.back); f.y += Math.sin(time * 0.083) * 0.004 * f.wide * (1 - st.back);      // it is never quite still
     // the camera: as it backs away the newest row stays along the bottom of the screen, wherever the camera is leaning
     const k = Math.log(f.wide) * (1 - st.back) + Math.log(L.W) * st.back, wide = Math.exp(k), sb = -0.5 / full, tb = (wide * ct) / (ct - sb * st0), foot = f.y + f.wide * sb;      // foot: what is at the bottom of the screen at the start
-    const pin = foot * Math.pow(1 - st.back, 2) - st.foot * wide, y = pin + wide * st0 - tb * (st0 + sb * ct); const m = framing(st.b ?? "one", st.level, 0), sunAt = SHOTS6[st.b ?? "one"], mx = 0, my = (0.5 * L.W) / full, sx = mx + ((sunAt.sun - m.x) / m.wide) * L.W, sy = my + ((sunAt.edge / 1.5 - m.y) / m.wide) * L.W, j = wide / L.W;
+    const pin = foot * Math.pow(1 - st.back, 2) - st.foot * wide, y = pin + wide * st0 - tb * (st0 + sb * ct); const m = framing(st.b ?? "one", st.level, 0), sunAt = SHOTS[st.b ?? "one"], mx = 0, my = (0.5 * L.W) / full, sx = mx + ((sunAt.sun - m.x) / m.wide) * L.W, sy = my + ((sunAt.edge / 1.5 - m.y) / m.wide) * L.W, j = wide / L.W;
     // where it has to look for the light on the wall to stay where it is on the screen, however far back it goes
     const x = f.x + (0 - f.x) * S(st.back * 1.2) + (sx + (mx - sx) * j - 0) * st.aim, Y = y + (sy + (my - sy) * j - y) * st.aim;
     // on the way to tomorrow: in on the empty frame, until it is all there is
@@ -167,7 +153,7 @@ export function buildReel(canvas: HTMLCanvasElement) {
     else gl.uniform4f(u("uCam"), x, Y, wide, tip);
     const fb = framing(st.b ?? st.a ?? "one", st.levelB ?? st.level, st.near); gl.uniform3f(u("uShotA"), f.x, f.y, f.wide); gl.uniform3f(u("uShotB"), fb.x, fb.y, fb.wide);
     gl.uniform2f(u("uRes"), w, h); gl.uniform4f(u("uGrid"), L.W, L.rows, L.last, L.first); gl.uniform3f(u("uShotM"), m.x, m.y, m.wide);
-    for (const [n, v] of [["uTime", time], ["uGA", st.ga * (A?.in ?? 0)], ["uGB", st.back > 0 && st.macro > 0 ? 0 : st.gb * (B?.in ?? 0)], ["uOut", st.out], ["uWall", wall ? st.wall : 0], ["uMacro", st.macro], ["uFrame", st.frame], ["uSpill", st.spill], ["uMove", move], ["uFog", st.fog], ["uGrain", 0.030], ["uCell", cell]] as [string, number][]) gl.uniform1f(u(n), v);
+    for (const [n, v] of [["uTime", time], ["uGA", ga], ["uGB", st.back > 0 && st.macro > 0 ? 0 : gb], ["uWall", wall ? st.wall : 0], ["uMacro", st.macro], ["uFrame", st.frame], ["uSpill", st.spill], ["uMove", move], ["uFog", st.fog], ["uGrain", 0.030], ["uCell", cell]] as [string, number][]) gl.uniform1f(u(n), v);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -186,22 +172,23 @@ export function buildReel(canvas: HTMLCanvasElement) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   function draw(dt: number) { if (dead || gl.isContextLost()) return; gl.viewport(0, 0, w, h); if (mode === "sky") drawSky(); else if (mode === "hand") drawHand(dt); }
-  const loop = (now: number) => { raf = requestAnimationFrame(loop); const real = was ? (now - was) / 1000 : 0.016, dt = Math.min(0.05, real); was = now; time += dt; speed.frame(real); draw(dt); };
+  const loop = (now: number) => { raf = requestAnimationFrame(loop); const real = was ? (now - was) / 1000 : 0.016, dt = Math.min(0.05, real); was = now; time += dt; for (const c of Object.values(clocks)) if (c.on) c.currentTime += dt * c.playbackRate; speed.frame(real); draw(dt); };
 
   return {
     st, hands: hs,
     /** How far back the camera has to be for `n` mornings to fill the screen: 0 is one of them, 1 is all. */
     depth(n: number) { const a = Math.log(framing("cut", st.level, 0).wide); return (0.5 * Math.log((n * full) / 1.5) - a) / (Math.log(layout(full).W) - a); },
     /** Get the films for one scene ready. The rest can come later. */
-    async mornings(names: ShotName[]) { const [t] = await Promise.all([wall ? null : picture(REEL_FILES.mornings, true), ...names.map((n) => film(FILMS[n]).ready)]); if (t && !dead) { wall = t.t; cell = t.w / 16; } sky ??= program(SKY); },
-    ahead(names: ShotName[]) { names.forEach((n) => void film(FILMS[n])); },
+    async mornings() { making ??= makeDawn(gl, small).then((d) => { made = d; }); const [t] = await Promise.all([wall ? null : picture(REEL_FILES.mornings, true), making]); if (t && !dead) { wall = t.t; cell = t.w / 16; } if (!sky) { sky = program(SKY); if (mode === null) { const a = Object.assign({}, st); Object.assign(st, { a: "one", ga: 1 }); size(); draw(0); Object.assign(st, a); } } },
     async hand() { const [t, m] = await Promise.all([plate ? null : picture("tex/hand_sky.jpg", false), palms ? null : picture("tex/hands.jpg", true)]); if (t && !dead) plate = t.t; if (m && !dead) palms = m.t; hand ??= program(HAND); },
-    video: (n: ShotName) => film(FILMS[n]).clip.video,
-    play(n: ShotName, from = 0, rate = 1) { const f = film(FILMS[n]), v = f.clip.video; if (v.playbackRate !== rate) v.playbackRate = rate; if (Math.abs(v.currentTime - from) > 0.04) { f.wait = true; f.clip.play(from); } else void v.play().catch(() => {}); },
-    stop(n: ShotName) { film(FILMS[n]).clip.stop(); },
-    show(m: "sky" | "hand" | null) { mode = m; cancelAnimationFrame(raf); if (m) { was = 0; size(); speed = pace(DPR, (r) => { ratio = r / DPR; size(); }); raf = requestAnimationFrame(loop); } else for (const f of films.values()) f.clip.stop(); },
+    clock: (n: ShotName) => clocks[n],
+    play(n: ShotName, from = 0, rate = 1) { Object.assign(clocks[n], { currentTime: from, playbackRate: rate, on: true }); },
+    stop(n: ShotName) { clocks[n].on = false; },
+    /** Go on from the night to the morning after it without a cut: the same place, and the same clouds. */
+    wake() { clocks.one.gone = SHOTS.night.at(clocks.night.currentTime).gone + clocks.night.gone; this.play("one"); clocks.night.on = false; st.a = "one"; },
+    show(m: "sky" | "hand" | null) { mode = m; cancelAnimationFrame(raf); if (m) { was = 0; size(); speed = pace(DPR, (r) => { ratio = r / DPR; size(); }); raf = requestAnimationFrame(loop); } },
     /** Neither scene is wanted any more. */
-    free() { dead = true; this.show(null); watch.disconnect(); for (const f of films.values()) f.clip.free(); films.clear(); gl.getExtension("WEBGL_lose_context")?.loseContext(); },
+    free() { dead = true; this.show(null); watch.disconnect(); gl.getExtension("WEBGL_lose_context")?.loseContext(); },
     get mode() { return mode; },
   };
 }

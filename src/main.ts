@@ -256,8 +256,7 @@ const arrive = <T extends { dispose(): void }>(p: Promise<T>, f: (t: T) => void)
 /** Ask for files early, quietly, so they are already here when a chapter needs them. */
 function fetchAhead(files: string[]) { files.forEach((f) => void fetch(import.meta.env.BASE_URL + f, { priority: "low" } as RequestInit).then((r) => r.blob()).catch(() => {})); }
 const CAVE_FILES = packed ? ["models/cave.pack", "tex/phone/cave.pack"] : ["models/cave.pack", "tex/rock_face_03_diff.webp", "tex/rock_face_03_nor.webp", "tex/rock_wall_03_diff.webp", "tex/rock_wall_03_nor.webp", "tex/vista.jpg"];
-const reelFilm = (n: string) => `film/${n}.${document.createElement("video").canPlayType('video/mp4; codecs="avc1.64002a"') !== "" ? "mp4" : "webm"}`;
-const DAWN_FILES = [REEL_FILES.mornings, ...["morning_night", "morning_1", "morning_2"].map(reelFilm)], HAND_FILES = ["tex/hand_sky.jpg", "tex/hands.jpg"];
+const DAWN_FILES = [REEL_FILES.mornings, REEL_FILES.sky], HAND_FILES = ["tex/hand_sky.jpg", "tex/hands.jpg"];
 
 /** What each part has to have ready: its sounds, its music, and files worth fetching before they are needed. */
 const KIT: { sounds: string[]; tracks: Track[]; files?: string[] }[] = [
@@ -934,19 +933,8 @@ function plainSky() {
 const LAPLACE = ALL, nf = new Intl.NumberFormat("en-US");
 let mornings = 0;
 const level = () => (tall() ? 0.31 : 0.45);
-/** One film turns into another. From then on the new one is the picture, and the old one can stop. */
-function filmTo(n: ShotName, o: { from?: number; rate?: number; out?: number; in?: number; delay?: number; level?: number } = {}) {
-  const R = REEL!, E = R.st, old = E.a; gsap.killTweensOf(E, "ga,gb"); E.b = n; E.gb = 0; E.levelB = o.level ?? null; R.play(n, o.from ?? 0, o.rate ?? 1);
-  gsap.to(E, { ga: 0, duration: D(o.out ?? 2.4), ease: "sine.inOut" });
-  return gsap.to(E, { gb: 1, duration: D(o.in ?? 2.4), delay: D(o.delay ?? 0), ease: "sine.inOut", onComplete: () => { E.a = n; E.b = null; E.ga = 1; E.gb = 0; E.level = E.levelB ?? E.level; E.levelB = null; if (old && old !== n) R.stop(old); } }).then();
-}
-/** Keep a film level with the music it was cut to. A little out and it is nudged; a lot out and it is moved. */
-let nudged = 0;
-function hold(n: ShotName, t: number) {
-  const v = REEL!.video(n), late = t - v.currentTime, now = performance.now(); if (v.readyState < 3 || v.ended || v.seeking || now - nudged < 400) return;
-  if (Math.abs(late) > 0.5) { nudged = now + 1200; v.currentTime = t + 0.05; return; }
-  const rate = Math.abs(late) < 0.06 ? 1 : late > 0 ? 1.12 : 0.88; if (v.playbackRate !== rate) { nudged = now; v.playbackRate = rate; }
-}
+/** Keep a morning level with the music it was cut to. */
+const hold = (n: ShotName, t: number) => { REEL!.clock(n).currentTime = t; };
 
 async function tomorrowIntro() {
   void cinemaIn(0.8); sound.whoosh("down", 0.45);
@@ -954,8 +942,8 @@ async function tomorrowIntro() {
   chapter(5, "dawn"); keep(5); const T = C.tomorrow; mornings = 0;
   // the stars go back to how they were, for later, and the film of the sun gives back what it was made of
   plainSky(); void ready(5); const R = needReel();
-  await Promise.all([titleCard(5), still(R.mornings(["night", "one"]))]); R.ahead(["two", "three"]);
-  Object.assign(R.st, { a: "night", b: null, ga: 1, gb: 0, back: 0, wall: 0, macro: 0, next: 0, out: 0, frame: 0, spill: 1, aim: 0, near: 0, side: 0, level: tall() ? 0.24 : 0.34, levelB: null }); R.video("night").loop = true; R.play("night");
+  await Promise.all([titleCard(5), still(R.mornings())]);
+  Object.assign(R.st, { a: "night", b: null, ga: 1, gb: 0, back: 0, wall: 0, macro: 0, next: 0, out: 0, frame: 0, spill: 1, aim: 0, near: 0, side: 0, level: tall() ? 0.24 : 0.34, levelB: null }); R.play("night");
   place("reel"); R.show("sky"); gsap.set("#scrim", { opacity: 1 }); void lift(3.5);
   await show(`${label(T.label)}<h2>${esc(T.head)}</h2>${para(T.body)}${cta(T.wait, "go")}`, { go: firstMorning });
 }
@@ -963,8 +951,8 @@ async function tomorrowIntro() {
 /** Back again after the count: the days have gone by, and there is one more to wait for. */
 async function tomorrowLate() {
   chapter(5, "dawn"); const T = C.tomorrow; mornings = LAPLACE; const R = needReel();
-  await Promise.all([still(R.mornings(["one", "night"])), ready(5)]);
-  Object.assign(R.st, { a: "one", b: "one", ga: 1, gb: 0, back: 1, wall: 1, macro: 1, next: 0, out: 0, spill: 0, aim: 0, level: level() }); R.play("one", 13.2, 0.25); later(() => R.stop("one"), 6000);
+  await Promise.all([still(R.mornings()), ready(5)]);
+  Object.assign(R.st, { a: "one", b: "one", ga: 1, gb: 0, back: 1, wall: 1, macro: 1, next: 0, out: 0, spill: 0, aim: 0, level: level() }); R.play("one", 16, 0.2);
   place("reel"); R.show("sky"); document.body.dataset.scrim = "low"; void music("dawn", { at: 20, fade: 6 }); void lift(3.5);
   await show(`${tally()}<p class="aside" id="mile" data-t="${esc(T.laplace)}" aria-live="polite">${esc(T.laplace)}</p><div id="under">${cta(T.one, "one")}</div>`, { one: () => void noMorning() }, "days");
   void cinemaOut();
@@ -987,7 +975,7 @@ async function firstMorning() {
   const T = C.tomorrow, R = REEL!, E = R.st; disable("button");
   void cinemaIn(1.4);
   await still(music("dawn", { at: 96.6, fade: 3, under: 5 }));      // ten seconds before the strings open up, and in the film the sun takes just as long
-  void filmTo("one", { out: 1.6, in: 2.4, level: tall() ? 0.31 : 0.60 }).then(() => gsap.to(E, { level: level(), duration: D(6.6), ease: "sine.inOut" })); gsap.to(E, { near: 1, duration: D(22), ease: "sine.inOut" });
+  gsap.killTweensOf(E); R.wake(); gsap.to(E, { level: level(), duration: D(9), ease: "sine.inOut" }); gsap.to(E, { near: 1, duration: D(22), ease: "sine.inOut" });
   await wait(12.8); document.body.dataset.scrim = "low"; count(1);
   await show(`${tally()}<p class="aside" id="mile" data-t="${esc(T.rule)}" aria-live="polite">${esc(T.rule)}</p><div id="under">${cta(T.again, "more")}</div>`, { more: nextMorning }, "days");
   void cinemaOut();
@@ -997,11 +985,11 @@ async function nextMorning(el: HTMLElement) {
   const R = REEL!, E = R.st, b = el as HTMLButtonElement, n: ShotName = mornings === 1 ? "two" : "three", dawn = n === "two" ? 3.85 : 2.35; b.disabled = true;
   // night falls, and then the next one
   gsap.killTweensOf(E); await gsap.to(E, { ga: 0, duration: D(1.3), ease: "sine.in" }).then(); if (E.a) R.stop(E.a);
-  await still(R.mornings([n])); Object.assign(E, { a: n, b: null, near: 0 }); R.play(n); gsap.to(E, { ga: 1, duration: D(1.0), ease: "sine.out" }); gsap.to(E, { near: 1, duration: D(24), ease: "sine.out" });
+  await still(R.mornings()); Object.assign(E, { a: n, b: null, near: 0 }); R.play(n); gsap.to(E, { ga: 1, duration: D(1.0), ease: "sine.out" }); gsap.to(E, { near: 1, duration: D(24), ease: "sine.out" });
   await wait(dawn); onceMore(mornings + 1); sound.chord(mornings - 1, 0.45); await wait(1.5);
   if (mornings < 3) { b.disabled = false; return; }
-  R.ahead(["cut"]); under(`<button class="daylight" id="run"><span class="way"></span><span class="t">${esc(C.tomorrow.hold)}</span></button>`); await wait(0.45); aside("");
-  await still(R.mornings(["cut"])); letThemRun();
+  under(`<button class="daylight" id="run"><span class="way"></span><span class="t">${esc(C.tomorrow.hold)}</span></button>`); await wait(0.45); aside("");
+  await still(R.mornings()); letThemRun();
 }
 
 /**
@@ -1013,7 +1001,7 @@ async function nextMorning(el: HTMLElement) {
 const RUN = { LET_GO: 2.4, BACK: 8.14, RING: 24.24, END: 30.5 };
 function letThemRun() {
   const R = REEL!, E = R.st, run = $<HTMLButtonElement>("#run"); let p: ReturnType<typeof sound.piece> | null = null, held = false, sure = false;
-  const base = mornings; run.style.setProperty("--p", "0"); R.video("cut").loop = false;
+  const base = mornings; run.style.setProperty("--p", "0");
   const on = (e: Event) => { e.preventDefault(); if (sure || held) return; held = true; run.classList.add("holding"); p = sound.piece("run", { rise: 0.5, under: 2.2 }); E.b = "cut"; R.play("cut"); gsap.killTweensOf(E); gsap.to(E, { ga: 0, duration: 0.30, ease: "sine.out" }); gsap.to(E, { gb: 1, duration: 0.25 }); };
   const off = () => { if (!held || sure) return; held = false; run.classList.remove("holding"); p?.fade(1.4); p = null; gsap.to(run, { "--p": 0, duration: 0.5 }); gsap.killTweensOf(E); gsap.to(E, { gb: 0, duration: 0.5, onComplete: () => R.stop("cut") }); gsap.to(E, { ga: 1, duration: 0.8, delay: 0.2 }); count(base); };
   const grab = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest?.(".top, #more, #parts")) on(e); };           // anywhere on the picture will do
@@ -1046,7 +1034,7 @@ async function theWall(p: ReturnType<typeof sound.piece>, base: number) {
     [RUN.BACK - 0.4, () => sound.whoosh("up", 0.35)],
     [RUN.RING * (Math.log(1 + ((29220 - base) / (LAPLACE - base)) * (Math.exp(14.4) - 1)) / 14.4), () => aside(`${T.life}.`)], [RUN.RING - 3.1, () => aside("")],
     [RUN.RING, () => { count(LAPLACE); sound.play("sub", { vol: 0.95 }); sound.play("finale", { vol: 0.35 }); gsap.fromTo("#many", { scale: 1.05, filter: "blur(5px)" }, { scale: 1, filter: "blur(0px)", duration: D(2.2), ease: "power3.out", clearProps: "filter,transform" }); }],
-    [RUN.RING + 1.6, () => { keep(5, "late"); aside(T.laplace); gsap.to(R.video("one"), { playbackRate: 0.2, duration: D(2.5), onComplete: () => R.stop("one") }); }],
+    [RUN.RING + 1.6, () => { keep(5, "late"); aside(T.laplace); gsap.to(R.clock("one"), { playbackRate: 0.2, duration: D(2.5) }); }],
   ]);
   count(LAPLACE); Object.assign(E, { back: 1, wall: 1, macro: 1, tip: 0, fog: 0, frame: 0, spill: 0, aim: 0 }); void music("dawn", { at: 20, fade: 6 });
   gsap.to(".top", { opacity: 1, duration: D(1.6) }); under(cta(T.one, "one"), { one: () => void noMorning() });
@@ -1054,19 +1042,19 @@ async function theWall(p: ReturnType<typeof sound.piece>, base: number) {
 
 /** One more. Right after the last of them there is an empty frame, and the camera goes into it. Inside it is the same wait as the first time, with the same music. The light never comes. */
 async function noMorning() {
-  const T = C.tomorrow, R = REEL!, E = R.st; disable("button"); void cinemaIn(1.0); gsap.killTweensOf(E); R.ahead(["late"]);
+  const T = C.tomorrow, R = REEL!, E = R.st; disable("button"); void cinemaIn(1.0); gsap.killTweensOf(E);
   await still(music("dawn", { at: 96.6, fade: 3, under: 5 })); document.body.dataset.scrim = "none";
   gsap.to(E, { next: 1, duration: D(5.0), ease: "power2.inOut" }); gsap.to(E, { macro: 0, duration: D(1.2), delay: D(1.9), ease: "sine.inOut" }); gsap.to(E, { frame: 1, duration: D(1.5), delay: D(1.6) }); sound.whoosh("down", 0.35);
   gsap.delayedCall(D(3.2), () => say(T.empty, 2.2));
   await wait(5.0); gsap.to(E, { frame: 0, duration: D(1.2) }); await wait(1.2);
-  Object.assign(E, { a: "night", b: null, ga: 0, gb: 0, back: 0, next: 0, wall: 0, macro: 0, spill: 1, aim: 0, near: 0, level: tall() ? 0.24 : 0.34 }); R.video("night").loop = true; R.play("night", 14); gsap.to(E, { ga: 1, duration: D(2.6), ease: "sine.inOut" });
+  Object.assign(E, { a: "night", b: null, ga: 0, gb: 0, back: 0, next: 0, wall: 0, macro: 0, spill: 1, aim: 0, near: 0, level: tall() ? 0.24 : 0.34 }); R.play("night", 14); gsap.to(E, { ga: 1, duration: D(2.6), ease: "sine.inOut" });
   await wait(3.7); sound.cut(1);                                     // where the strings should open, nothing: only the hall, ringing
   document.body.dataset.scrim = "low"; await wait(3.4);
   gsap.to(E, { out: 1, duration: D(13), ease: "none" }); sound.amb("wind", 0.22, 6);
   await wait(4.0); say(T.never, 3.8);
   await wait(7.0); document.body.dataset.scrim = "deep";
   await show(`${label(T.label)}${quote(T.quote, T.cite)}${para(T.chicken)}<h3>${esc(T.ask)}</h3>${choices(T.reasons.map((r) => ({ text: r.text, act: "w:" + r.id })))}`,
-    { w: (el) => { const r = T.reasons.find((x) => x.id === el.dataset.act!.split(":")[1])!; st.sunWhy = r.id; disable(".choices button"); append(`${para(r.reply)}${r.id === "habit" ? quote(T.quote2, T.cite2) : ""}`); void still(R.mornings(["late"])).then(() => gsap.delayedCall(D(4.6), () => void lateMorning())); } });
+    { w: (el) => { const r = T.reasons.find((x) => x.id === el.dataset.act!.split(":")[1])!; st.sunWhy = r.id; disable(".choices button"); append(`${para(r.reply)}${r.id === "habit" ? quote(T.quote2, T.cite2) : ""}`); void still(R.mornings()).then(() => gsap.delayedCall(D(4.6), () => void lateMorning())); } });
   void cinemaOut();
 }
 

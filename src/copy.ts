@@ -456,7 +456,7 @@ export const ladder = {
 export const credits = [
   "Music by Scott Buckley (www.scottbuckley.com.au), released under CC BY 4.0: Titan, Adrift Among Infinite Stars, Shadows and Dust, Passage of Time, Midvinter, Reverie, Monomyth: The Encounter, Time and Space, Aurora, Hymn to the Dawn, Race the Sun, Uprising, Decoherence, Stars in Her Skies, Last and First Light. Cut to length for this page.",
   "The sun is real footage from NASA's Solar Dynamics Observatory, 19 July and 31 August 2012. Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams, by way of Helioviewer.org.",
-  "Every sunrise is real. They were filmed from the International Space Station by the people on board, between 2018 and 2026. The streak in the first one is a real comet, C/2024 G3 (ATLAS). Video courtesy of the Earth Science and Remote Sensing Unit, NASA Johnson Space Center (eol.jsc.nasa.gov).",
+  "The sunrises aren't filmed. The page draws them itself, from how sunlight scatters in air. The method for the sky is from Sébastien Hillaire's 2020 paper, A Scalable and Production Ready Sky and Atmosphere Rendering Technique.",
   "The hands are a 3D model, from a sculpt by the Blender Studio (CC0). The second one is the same hand, flipped. The sky behind them is from a video by SHVETS production (Pexels).",
   "The stars are NASA's Deep Star Maps (NASA Goddard Scientific Visualization Studio; Gaia DR2: ESA/Gaia/DPAC).",
   "The galaxy is Messier 83 (photograph: ESO). The pillars are the Pillars of Creation (photograph: NASA, ESA/Hubble and the Hubble Heritage Team) and the ridge in front of them is the Cosmic Cliffs (photograph: NASA, ESA, CSA, and STScI). All three are CC BY 4.0. They were cut out, their stars were removed, and they were given depth.",
