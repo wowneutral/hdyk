@@ -4,37 +4,40 @@ import * as THREE from "three";
 import gsap from "gsap";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { Text } from "troika-three-text";
-import serifItalic from "@fontsource/im-fell-english/files/im-fell-english-latin-400-italic.woff?url";
-import { lamps, NOISE } from "./light";
+import labelFont from "@fontsource/jost/files/jost-latin-400-normal.woff?url";
+import { FIRE_AT, lamps, NOISE } from "./light";
+import { makeMotes, type Glow } from "./air";
 import { buildRoom, type Room } from "./room";
 import { buildFx } from "./fx";
 import { pace } from "./pace";
 import { buildVat } from "./vat";
-import { free } from "./tidy";
+import { album } from "./pictures";
+import { doze, free, handOver, small } from "./tidy";
 
-export type Shot = { pos: [number, number, number]; target: [number, number, number]; fov?: number };
+export type Shot = { pos: [number, number, number]; target: [number, number, number]; fov?: number; /** how open the lens is: what isn't being looked at goes soft */ blur?: number };
 
 export const SHOTS = {
   window: { pos: [1.55, 1.55, 0.6], target: [2.0, 1.95, -3.2], fov: 38 },
   home: { pos: [2.55, 1.45, 2.9], target: [-0.15, 0.85, -1.0], fov: 44 },
   pick: { pos: [2.75, 1.6, 3.05], target: [0.15, 0.95, -0.9], fov: 48 },
-  fire: { pos: [0.35, 0.95, 0.75], target: [-0.95, 0.5, -1.6], fov: 40 },
+  fire: { pos: [0.35, 0.95, 0.75], target: [-0.95, 0.5, -1.6], fov: 40, blur: 2.2 },
   chain: { pos: [0.9, 1.15, 1.7], target: [-0.55, 0.85, -1.2], fov: 44 },
-  paper: { pos: [2.02, 1.32, 0.12], target: [1.64, 0.74, -0.62], fov: 36 },
+  paper: { pos: [2.02, 1.32, 0.12], target: [1.64, 0.74, -0.62], fov: 36, blur: 2.6 },
   chair: { pos: [2.1, 1.35, 1.6], target: [0.6, 0.6, -0.6], fov: 40 },
-  moon: { pos: [1.5, 1.45, 0.3], target: [2.0, 2.0, -3.4], fov: 36 },
-  clock: { pos: [1.665, 1.02, -0.545], target: [1.752, 0.715, -0.85], fov: 29 },
+  moon: { pos: [1.5, 1.45, 0.3], target: [2.0, 2.0, -3.4], fov: 36, blur: 2.4 },
+  clock: { pos: [1.665, 1.02, -0.545], target: [1.752, 0.715, -0.85], fov: 29, blur: 3.4 },
   gclock: { pos: [-0.9, 1.7, 0.2], target: [-2.4, 1.75, -1.45], fov: 34 },
   dream: { pos: [2.5, 1.45, 2.5], target: [0.85, 1.05, -1.2], fov: 46 },
   demon: { pos: [2.4, 1.5, 2.7], target: [-0.1, 0.95, -1.0], fov: 48 },
   void: { pos: [2.4, 1.5, 2.7], target: [0.6, 1.05, -0.3], fov: 48 },
   vat: { pos: [41.68, 1.5, 2.42], target: [39.74, 1.0, -0.05], fov: 36 },
-  vatClose: { pos: [41.12, 1.25, 1.28], target: [40.08, 1.0, 0.02], fov: 34 },
-  vatHolo: { pos: [39.90, 1.14, 1.36], target: [39.32, 1.04, -0.1], fov: 30 },
-  vatBrain: { pos: [40.62, 1.1, 0.62], target: [40.38, 1.0, 0.08], fov: 30 },
+  vatClose: { pos: [41.12, 1.25, 1.28], target: [40.08, 1.0, 0.02], fov: 34, blur: 1.6 },
+  vatHolo: { pos: [39.90, 1.14, 1.36], target: [39.32, 1.04, -0.1], fov: 30, blur: 2.4 },
+  vatBrain: { pos: [40.555, 1.06, 0.515], target: [40.385, 0.998, 0.08], fov: 30, blur: 3.2 },
+  vatBrainTall: { pos: [40.68, 1.09, 0.80], target: [40.38, 0.995, 0.08], fov: 30, blur: 2.6 },
   // on a tall screen the words are underneath, not beside, so the jar goes in the middle
   vatTall: { pos: [41.62, 1.5, 2.8], target: [40.14, 1.0, 0.0], fov: 36 },
-  vatCloseTall: { pos: [40.98, 1.2, 1.4], target: [40.37, 0.99, 0.08], fov: 32 },
+  vatCloseTall: { pos: [40.98, 1.2, 1.4], target: [40.37, 0.99, 0.08], fov: 32, blur: 1.6 },
 } satisfies Record<string, Shot>;
 
 export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: number) => void) {
@@ -48,7 +51,7 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
 
   const manager = new THREE.LoadingManager();
   manager.onProgress = (_u, loaded, total) => onProgress(loaded / total);
-  const room = await buildRoom(scene, manager);
+  const book = album("room", manager), room = await buildRoom(scene, manager, book);
   // what shiny things reflect: the study itself, photographed from its middle by night and by day (rendered in Blender), and for the lab a real workshop
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = async (n: string) => { const t = await new HDRLoader(manager).loadAsync(`${import.meta.env.BASE_URL}hdri/${n}.hdr`); const e = pmrem.fromEquirectangular(t).texture; t.dispose(); return e; };
@@ -62,7 +65,7 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
   fx.split.setState = (d) => { if (!inLab) setState(d); };
 
   // ------------------------------------------------------------ camera rig: shots, a hand-held drift, the pointer
-  const rig = { pos: new THREE.Vector3(...SHOTS.window.pos), target: new THREE.Vector3(...SHOTS.window.target), fov: SHOTS.window.fov, shake: 1, offset: 1 };
+  const rig = { pos: new THREE.Vector3(...SHOTS.window.pos), target: new THREE.Vector3(...SHOTS.window.target), fov: SHOTS.window.fov, shake: 1, offset: 1, blur: 0 };
   const pointer = new THREE.Vector2(), pointerS = new THREE.Vector2();
   window.addEventListener("pointermove", (e) => pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
@@ -71,7 +74,7 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
     const d = reduce.matches ? 0.01 : dur;
     gsap.to(rig.pos, { x: s.pos[0], y: s.pos[1], z: s.pos[2], duration: d, ease, overwrite: true });
     gsap.to(rig.target, { x: s.target[0], y: s.target[1], z: s.target[2], duration: d, ease, overwrite: true });
-    return gsap.to(rig, { fov: s.fov ?? 44, duration: d, ease, overwrite: "auto" });
+    return gsap.to(rig, { fov: s.fov ?? 44, blur: s.blur ?? 0, duration: d, ease, overwrite: "auto" });
   }
 
   // ------------------------------------------------------------ the room as dust: for the last doubt
@@ -81,24 +84,29 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
   scene.add(cogito);
 
   // ------------------------------------------------------------ the vat
-  const vat = await buildVat(labScene, manager);
+  const vat = await buildVat(labScene, manager, book); book.close();
 
   // ------------------------------------------------------------ reasons written into the air
   const chain = makeChain(scene);
 
   // ------------------------------------------------------------ size, loop, performance
-  let w = 1, h = 1;
+  let w = 1, h = 1, asleep = false;
   function resize() {
-    w = canvas.clientWidth; h = canvas.clientHeight;
+    w = canvas.clientWidth; h = canvas.clientHeight; camera.aspect = w / h; if (asleep) return;
     renderer.setSize(w, h, false);
     fx.setSize(w, h);
-    camera.aspect = w / h;
   }
   const watch = new ResizeObserver(resize); watch.observe(canvas);
   resize();
 
+  // ------------------------------------------------------------ the air: what the fire, the candles and the jar do to the dust and smoke
+  const DUSK = [new THREE.Vector4(1.41, 1.14, -0.68, 0.62), new THREE.Vector4(-2.17, 0.865, -0.8, 0.24), new THREE.Vector4(-1.75, 1.53, -1.55, 0.07), new THREE.Vector4(-0.7, 1.53, -1.475, 0.07)];
+  const glowR: Glow[] = [{ at: FIRE_AT.clone().add(new THREE.Vector3(0, 0.12, 0.12)), color: new THREE.Color(), wide: 0.42 }, ...DUSK.map((c) => ({ at: new THREE.Vector3(c.x, c.y + 0.03, c.z), color: new THREE.Color(), wide: 0.075 }))];
+  const glowL: Glow[] = [{ at: new THREE.Vector3(40.42, 1.0, 0.08), color: new THREE.Color(), wide: 0.17 }, { at: new THREE.Vector3(39.42, 1.05, 0.25), color: new THREE.Color(), wide: 0.24 }, { at: new THREE.Vector3(39.75, 1.64, -0.42), color: new THREE.Color(1.0, 0.5, 0.16).multiplyScalar(0.42), wide: 0.42 }];
+  const motesR = makeMotes(70, 2.2), motesL = makeMotes(70, 2.0); scene.add(motesR.mesh); labScene.add(motesL.mesh); motesL.u.uC.value.setRGB(0.35, 0.75, 0.8);
+
   const clock = new THREE.Clock();
-  const keep = pace(DPR, (r) => { renderer.setPixelRatio(r); resize(); });
+  const keepRatio = () => renderer.getPixelRatio(), keep = pace(DPR, (r) => { renderer.setPixelRatio(r); resize(); });
   const snaps: ((s: string) => void)[] = [];
   const tmp = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
   const listeners: ((t: number) => void)[] = [];
@@ -129,6 +137,10 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
     camera.lookAt(tmp);
 
     listeners.forEach((f) => f(t));
+    const A = fx.air, plain = lamps.uPlain.value; A.t = t;
+    if (inLab) { const j = vat.lamps.uCandC.value; glowL[0].color.copy(j).multiplyScalar(0.44); const s = vat.lamps.uMoonC.value, m = Math.max(s.r, s.g, s.b, 0.001); glowL[1].color.copy(s).multiplyScalar((0.30 * Math.min(m, 1.4)) / m); A.lights = glowL; A.u.uDens.value = 0.0034; motesL.update(camera, t, h * keepRatio()); }
+    else { glowR[0].color.copy(lamps.uFireC.value); for (let i = 0; i < 4; i++) glowR[i + 1].color.copy(lamps.uCandC.value).multiplyScalar(DUSK[i].w * 0.62); A.lights = glowR; A.u.uDens.value = 0.0050 * (1 - plain) * (1 - 0.4 * room.wx.day); motesR.u.uAmt.value = (0.15 + 0.85 * room.state.fire) * (1 - plain); motesR.update(camera, t, h * keepRatio()); }
+    A.u.uSmoke.value = 0.9; camera.updateMatrixWorld(); fx.focus(camera.position.distanceTo(tmp), rig.blur); fx.shutter.look(real);
     fx.composer.render(dt);
     if (snaps.length) { const url = renderer.domElement.toDataURL("image/jpeg", 0.92); snaps.splice(0).forEach((f) => f(url)); }
   };
@@ -153,13 +165,14 @@ export async function buildStage(canvas: HTMLCanvasElement, onProgress: (p: numb
     async warm() {
       const hidden: THREE.Object3D[] = [], culled: THREE.Object3D[] = [], both = [scene, labScene];
       both.forEach((sc) => sc.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } }));
+      if (small) both.forEach(handOver);
       try { setState(false); for (const sc of both) await renderer.compileAsync(sc, camera); } catch { /* older drivers: they compile on first draw */ }
       fx.split.look(labScene); fx.warm(); fx.split.look(scene); fx.warm();
       hidden.forEach((o) => (o.visible = false)); culled.forEach((o) => (o.frustumCulled = true));
     },
     /** The story is finished with the study and the lab: give all of it back. */
     free() { renderer.setAnimationLoop(null); watch.disconnect(); free(scene); free(labScene); [envNight, envDay, envLab].forEach((e) => e.dispose()); vat.rt.dispose(); fx.composer.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
-    pause(p: boolean) { renderer.setAnimationLoop(p ? null : frame); if (!p) { clock.getDelta(); keep.rest(); } },
+    pause(p: boolean) { renderer.setAnimationLoop(p ? null : frame); if (p === asleep) return; asleep = p; if (p) doze(renderer, fx.composer); else { resize(); clock.getDelta(); keep.rest(); } },
     snapshot: () => new Promise<string>((r) => snaps.push(r)),
   };
 }
@@ -199,7 +212,7 @@ function makeCloud(room: Room) {
   g.setAttribute("aRnd", new THREE.BufferAttribute(rnd, 1));
   g.setAttribute("aCol", new THREE.BufferAttribute(col, 3));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uShow: { value: 0 }, uScatter: { value: 0 }, uCollapse: { value: 0 }, uCenter: { value: new THREE.Vector3(0.6, 1.05, -0.3) }, uPx: { value: Math.min(devicePixelRatio, 2) } },
+    uniforms: { uTime: { value: 0 }, uShow: { value: 0 }, uScatter: { value: 0 }, uCollapse: { value: 0 }, uCenter: { value: new THREE.Vector3(0.6, 1.05, -0.3) }, uPx: { value: Math.min(devicePixelRatio, 2) * (innerWidth < 800 ? 0.78 : 1) } },
     vertexShader: `attribute float aRnd; attribute vec3 aCol; uniform float uTime, uShow, uScatter, uCollapse, uPx; uniform vec3 uCenter; varying vec3 vCol; varying float vA;
       ${NOISE}
       void main(){
@@ -211,12 +224,12 @@ function makeCloud(room: Room) {
         float k = clamp(uCollapse * 1.7 - aRnd * 0.7, 0.0, 1.0);
         float e = k * k * k;
         vec3 d = p - uCenter; float ang = e * 9.0 * (0.5 + aRnd);
-        d.xz = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * d.xz;
+        d.xz = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * d.xz; d.y *= 1.0 - 0.82 * smoothstep(0.0, 0.5, e);      // and flatten into a disc on the way
         p = uCenter + d * (1.0 - e);
         vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
         // as they crowd together each one gives less light, or a hundred thousand of them would be one white blot
         gl_PointSize = clamp((1.6 + aRnd * aRnd * 2.6) * uPx * (1.0 - 0.4 * e) / -mv.z * 3.0, 1.0, 4.5 * uPx);
-        vCol = mix(aCol, vec3(1.25, 0.66, 0.28), smoothstep(0.0, 0.5, e)); vA = uShow * (0.35 + 0.65 * aRnd) * mix(1.0, 0.26, smoothstep(0.02, 0.55, e)) * (1.0 - smoothstep(0.92, 1.0, k));
+        float ember = step(0.62, fract(aRnd * 17.3)) * smoothstep(0.05, 0.6, uScatter); vCol = mix(aCol, vec3(2.3, 0.62, 0.10) * (0.6 + 0.8 * vnoise(p * 3.0 + uTime * 1.5)), ember); vCol = mix(vCol, vec3(1.5, 0.62, 0.20), smoothstep(0.0, 0.5, e)); vA = uShow * (0.35 + 0.65 * aRnd) * mix(1.0, 0.26, smoothstep(0.02, 0.55, e)) * (1.0 - smoothstep(0.92, 1.0, k));
       }`,
     fragmentShader: `varying vec3 vCol; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA; gl_FragColor = vec4(vCol * a * 2.0, a); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
@@ -276,7 +289,7 @@ function makeChain(scene: THREE.Scene) {
 
   function add(text: string, root = false) {
     const t = new Text();
-    t.text = text; t.font = serifItalic; t.fontSize = root ? 0.085 : 0.062;
+    t.text = text; t.font = labelFont; t.fontSize = root ? 0.085 : 0.062;
     t.color = root ? 0xf3e7d2 : 0xd8c9b2; t.anchorX = "left"; t.anchorY = "top"; t.maxWidth = 1.5;
     t.fillOpacity = 0;
     t.sync();
@@ -297,7 +310,7 @@ function makeChain(scene: THREE.Scene) {
     const ghosts: Text[] = [];
     for (let i = 0; i < 28; i++) {
       const t = new Text();
-      t.text = "and how do you know that?"; t.font = serifItalic; t.fontSize = 0.07; t.color = 0xe9d8bf; t.anchorX = "center"; t.anchorY = "middle";
+      t.text = "and how do you know that?"; t.font = labelFont; t.fontSize = 0.07; t.color = 0xe9d8bf; t.anchorX = "center"; t.anchorY = "middle";
       t.fillOpacity = Math.max(0.1, 0.8 - i * 0.025);
       t.position.set(Math.sin(i * 1.7) * 0.35, Math.cos(i * 1.3) * 0.22 - 0.2, -0.6 - i * 0.55);
       t.sync(); group.add(t); ghosts.push(t);
