@@ -3,13 +3,12 @@
 // running down it, and the shaft of light that comes through, with dust turning in it.
 
 import * as THREE from "three";
+import type { Album } from "./pictures";
 import { lamps, NOISE, TO_MOON, WIN, WINDOW_GLSL } from "./light";
 
-const BASE = import.meta.env.BASE_URL;
-
-export function makeOutside(manager: THREE.LoadingManager) {
-  const tl = new THREE.TextureLoader(manager), group = new THREE.Group();
-  const load = (n: string, wrap = true) => { const t = tl.load(`${BASE}tex/${n}`); t.colorSpace = THREE.SRGBColorSpace; if (wrap) t.wrapS = THREE.RepeatWrapping; return t; };
+export function makeOutside(book: Album) {
+  const group = new THREE.Group();
+  const load = (n: string, wrap = true) => { const t = book.load(n); t.colorSpace = THREE.SRGBColorSpace; if (wrap) t.wrapS = THREE.RepeatWrapping; return t; };
   const raw = (n: string) => { const t = load(n); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; return t; };
   const U = {
     tNight: { value: raw("window_sky.webp") }, tDay: { value: load("sky_day.jpg") }, tRain: { value: load("sky_rain.jpg") }, tMoon: { value: load("moon.jpg") },
@@ -75,7 +74,7 @@ export function makeOutside(manager: THREE.LoadingManager) {
         if (t1 <= t0) discard; float s = 0.0, st = (t1 - t0) / 14.0, j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * floor(mod(uTime * 60.0, 64.0)), vec2(0.06711056, 0.00583715))));
         for (int i = 0; i < 14; i++) { vec3 p = o + d * (t0 + (float(i) + j) * st); float w = windowLight(p, 1.0); if (w > 0.0) s += w * (0.45 + 0.9 * fbm3(p * 2.3 + vec3(0.0, uTime * 0.05, uTime * 0.03))) * smoothstep(${far.toFixed(2)}, 1.2, (${WIN.glass.toFixed(3)} - p.z) * k); }
         // dusty air throws most of the light forwards, so the shaft is brightest when you look up along it
-        float g = dot(d, uToMoon), ph = 0.55 + 1.9 * pow(max(0.0, 0.5 + 0.5 * g), 5.0); gl_FragColor = vec4(uBeamC * s * st * ph * 0.021 * uAmount, 1.0); }`,
+        float g = dot(d, uToMoon), ph = 0.55 + 1.9 * pow(max(0.0, 0.5 + 0.5 * g), 5.0); gl_FragColor = vec4(uBeamC * s * st * ph * 0.040 * uAmount, 1.0); }`,
   }));
   beam.renderOrder = 4; beam.frustumCulled = false; group.add(beam);
 
