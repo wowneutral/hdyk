@@ -1433,7 +1433,7 @@ syncSoundBtn();
 
 
 /**
- * The black before the film. The ring of an eclipse draws itself as things load. When they have, it catches light, and
+ * The black before the film. Light spreads round the rim of an eclipse as things load. When they have, it catches light, and
  * the page asks for one click (browsers only allow sound after a click). The click takes the camera into the dark in
  * the middle of the ring, and the music and the opening titles start on the other side.
  */
