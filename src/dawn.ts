@@ -189,15 +189,15 @@ const HOME = day({ place: 0, seed: 1, cloud: 0.54, big: 1.5, high: 0.55, haze: 0
 const blown = (t: number) => 0.09 * t + 4.2 * (1 - Math.exp(-Math.pow(Math.max(0, t) / 8, 2)));
 const LAKE = day({ place: 5, seed: 4, cloud: 0.40, big: 1.3, high: 0.7, haze: 0.6, wind: 0.10 });
 const LOW = -10.5;
-// from, to, the beat the sun comes up on, how high it gets, and the weather
+// from, to, the beat the sun comes up on, how high it gets, and where we are. No two are the same place
 const CUTS: [number, number, number, number, Day][] = [
-  [0, 1.52, 0.83, 3.6, day({ place: 2, seed: 3, cloud: 0.62, big: 2.2, high: 0.3, wind: 0.8 })],
-  [1.52, 3.0, 2.29, 3.6, day({ place: 1, seed: 8, cloud: 0.30, big: 1.2, high: 0.8, haze: 0.5 })],
-  [3.0, 4.12, 3.76, 3.6, day({ place: 0, seed: 6, cloud: 0.72, big: 1.1, high: 0.4, wind: 0.3 })],
-  [4.12, 4.92, 4.49, 3.6, day({ place: 2, seed: 11, cloud: 0.12, big: 1.4, high: 0.9, wind: 0.6 })],
-  [4.92, 5.62, 5.22, 3.6, day({ place: 1, seed: 14, cloud: 0.60, big: 1.8, high: 0.5, haze: 0.8 })],
-  [5.62, 6.34, 5.95, 3.6, day({ place: 2, seed: 19, cloud: 0.80, big: 2.8, high: 0.2, wind: 1.0 })],
-  [6.34, 6.98, 6.68, 3.6, day({ place: 0, seed: 23, cloud: 0.36, big: 1.0, high: 0.8, wind: 0.4 })],
+  [0, 1.52, 0.83, 1.55, day({ place: 2, seed: 3, cloud: 0.30, big: 3.0, high: 0.2, wind: 0.5, haze: 0.9, zoom: 8 })],
+  [1.52, 3.0, 2.29, 6.5, day({ place: 3, seed: 6, cloud: 0.10, big: 1.6, high: 0.75, haze: 0.35, warm: 0.6 })],
+  [3.0, 4.12, 3.76, 5.2, day({ place: 4, seed: 12, cloud: 0.40, big: 1.7, high: 0.6, haze: 0.7, wind: 0.20, zoom: 1.7 })],
+  [4.12, 4.92, 4.49, 6.0, day({ place: 6, seed: 9, cloud: 0, big: 1.4, high: 0.9, haze: 0.4 })],
+  [4.92, 5.62, 5.22, 5.2, day({ place: 2, seed: 19, cloud: 0.86, big: 3.4, high: 0.1, wind: 1.25, haze: 0.5 })],
+  [5.62, 6.34, 5.95, 5.6, day({ place: 1, seed: 14, cloud: 0.42, big: 1.8, high: 0.6, haze: 0.5 })],
+  [6.34, 6.98, 6.68, 2.9, day({ place: 1, seed: 23, cloud: 0.16, big: 2.0, high: 0.5, haze: 0.75, zoom: 4 })],
   [6.98, 99, 8.14, 5.5, day({ place: 2, seed: 27, cloud: 0.50, big: 1.7, high: 0.6, wind: 0.5 })],
 ];
 const cutAt = (i: number, t: number) => { const [a, b, on, to, d] = CUTS[i], last = b > 50; return { d, sun: rising(t - a + 0.5, on - a + 0.5, -2.4 / Math.sqrt(d.zoom), to, last ? 3.2 : 0.62), gone: blown(t - a + 4) + a }; };
