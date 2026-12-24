@@ -213,4 +213,4 @@ export const SHOTS = {
 } satisfies Record<string, Shot>;
 export type ShotName = keyof typeof SHOTS;
 /** The eight that the wall is made of. */
-export const WALL: Day[] = [HOME, CUTS[0][4], CUTS[1][4], CUTS[2][4], CUTS[3][4], CUTS[4][4], CUTS[5][4], day({ place: 0, seed: 41, cloud: 0.45, big: 1.9, high: 0.4, wind: 0.6, haze: 0.6 })];
+export const WALL: Day[] = [HOME, day({ place: 1, seed: 5, cloud: 0.36, big: 1.2, high: 0.7, haze: 0.4 }), LAKE, ...[0, 1, 2, 3, 4].map((i) => CUTS[i][4])];
