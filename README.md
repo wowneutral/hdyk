@@ -1,65 +1,86 @@
 # How do you know?
 
-An interactive film about philosophical skepticism, made for the Hack Club Explorables Challenge.
+![The sun coming up over the sea](docs/sunrise.jpg)
 
-**[Play it here: hdyk.pages.dev](https://hdyk.pages.dev)**
+**[Play it: hdyk.pages.dev](https://hdyk.pages.dev)**
 
-![A sunrise over the sea, drawn by the page](docs/sunrise.jpg)
+Okay, so pick one thing you're absolutely sure of. This keeps asking how you know, until you run out of reasons.
+
+Then five famous thought experiments try to take it away from you: Plato's cave, Descartes's dream, Descartes's demon, Hume's sunrise, and the brain in a vat. At the end you see which answer to the skeptic you ended up with, and where your own answers don't fit together.
+
+It takes about fifteen minutes. Turn your sound on. I made it for the Hack Club Explorables Challenge.
 
 | | |
 |---|---|
-| ![A town at night by the sea](docs/night.jpg) | ![Two hands held up to the light](docs/hands.jpg) |
+| ![The Pillars of Creation behind the Cosmic Cliffs](docs/pillars.jpg) | ![A galaxy from just above it](docs/galaxy.jpg) |
+| ![The sun up close](docs/sun.jpg) | ![Mountains sticking out of the fog](docs/mountains.jpg) |
+| ![Two hands held up to the light](docs/hands.jpg) | ![The ladder at the end](docs/ladder.jpg) |
 
-![The ladder, against the stars](docs/ladder.jpg)
+## Why I made it
 
-You pick one thing you're sure of. The page keeps asking how you know it, until you run out of reasons. Then five famous thought experiments try to take it away: Plato's cave, Descartes's dream, Descartes's demon, Hume's sunrise, and the brain in a vat. At the end you see which answer to skepticism you gave, and where your own answers pull against each other.
+I do Lincoln Douglas debate, and I got really into skepticism there. Everybody else is weighing extinction or AI, and the skeptic just goes, okay, but what's an obligation? When you actually sit down with somebody and walk them through it, they start thinking about this stuff in a different way. That's what I want this to do.
 
-It takes about fifteen minutes. Along the way you turn a shadow until it means something, walk out of a cave, run reality checks on a dream, let a demon change your arithmetic, wait through nearly two million mornings for one that doesn't come, send signals to a brain in a jar, raise your hands with G. E. Moore, and slide the stakes on DeRose's bank case.
+There's a ladder at the end with the story of how I got into it. I also wrote [a paper](https://philarchive.org/rec/SETTOQ) about it.
 
-## Built with
+## What you do in it
 
-- [TypeScript](https://www.typescriptlang.org) and [Vite](https://vite.dev)
-- [three.js](https://threejs.org) and WebGL 2, with shaders for the sky, the sea, the fire, the black hole and more
-- [GSAP](https://gsap.com) for motion, and the Web Audio API for sound
-- [Blender](https://www.blender.org) and Python for the light in the rooms and the cave
+- Turn a shadow until it means something, then walk out of the cave
+- Run reality checks to figure out if you're dreaming
+- Let a demon mess with your math
+- Wait through 1,826,213 mornings for one that might not come
+- Send signals to a brain in a jar
+- Raise your hands to prove the outside world exists
+- Climb a ladder and break every rung
 
-It runs in any modern browser. Nothing to install, download or log in to.
+## The music
+
+All the music is by [Scott Buckley](https://www.scottbuckley.com.au), and it carries a lot of this. There are fifteen of his pieces in here. The big moments run on the music's own clock, so when the drums hit, the picture cuts. When you hold the screen and the days fly by, every sunrise lands on a beat. And at the end of the sunrise part, right where the strings are supposed to open up, everything goes quiet.
 
 ## Run it
 
-You need Node 20 or newer.
+You need [Node](https://nodejs.org) 20 or newer.
 
 ```
 npm install
 npm run dev -- --open
 ```
 
-On a Mac you can also double click `Run How Do You Know.command`.
+On a Mac you can just double click `Run How Do You Know.command`. `npm run build` puts the finished site in `dist/`.
 
-`npm run build` writes a static site to `dist/` that works from any folder or static host.
+## What it's built with
 
-## How it's made
+- [TypeScript](https://www.typescriptlang.org) and [Vite](https://vite.dev)
+- [three.js](https://threejs.org) and WebGL 2 for the 3D
+- [postprocessing](https://github.com/pmndrs/postprocessing) for the glow, and [troika-three-text](https://github.com/protectwise/troika/tree/main/packages/troika-three-text) for the words in space
+- [GSAP](https://gsap.com) for the movement, and the Web Audio API for the sound
+- [Blender](https://www.blender.org) and Python for the light in the rooms and the cave
 
-- **The sun** in the opening and in "I think" is not drawn. It is real footage from NASA's Solar Dynamics Observatory: 1,150 photographs from 19 July 2012 and 364 from 31 August 2012, in two colours of ultraviolet light, stacked, tinted and timed to the music (`src/sunfilm.ts`).
-- **The first screen** (`src/eclipse.ts`) is a total eclipse. The ring draws itself as things load, and the dark disc is the button. In the opening titles, burning gas with real depth hangs round the loops on the sun, lit from inside by them (`src/heat.ts`).
-- **The stars** are NASA's Deep Star Map 2020, a real map of the whole night sky. Your answers fly up into it and become a constellation (`src/space.ts`).
-- **"I think"** (`src/think.ts`, `src/deep.ts`) is one long shot cut to the drums. The nebulas and the galaxy are telescope photographs that were taken apart and given depth, so the camera can really go between the pillars and over the disc; around them are gas, dust and 150,000 stars drawn live. The black hole (`src/hole.ts`) follows every ray of light through curved space, 230 steps at a time, which is why you can see the far side of the disc over the top. The words at the end are embers (`src/words.ts`).
-- **The air** (`src/air.ts`) in the study, the lab and the cave is worked out for every pixel: smoke lit by the fire, beams from the way out, dust in focus and out of it, and a shutter that smears what moves.
-- **The cave** (`src/cave.ts`) was carved by code out of noise and lit once by ray tracing in Blender, with the light stored on every point of the rock. The thing that throws the shadows is one solid object with three outlines: it is what is left when you keep only the points that lie inside a bird, a tree and a person at once. The shadow is worked out live from where the fire is.
-- **The study** (`src/room.ts`, `src/light.ts`, `src/outside.ts`) is a Dutch room of about 1641, when Descartes was living in the Netherlands. The panelling, floorboards, fireplace and leaded window are built point by point in code; the furniture is scanned, from Poly Haven. The map on the wall is a real world map printed in 1641. The rug is a real Star Ushak carpet, from the Met's own photograph. The light from the fire, the candles, the moon and the sky was ray traced separately and stored on 570,000 points, so each one can brighten, flicker or go out on its own. Moonlight through the leaded panes is worked out for every pixel. Both clocks show your real local time.
-- **The fire** (`src/flame.ts`) is a fluid simulation: three sheets of gas rising off the logs, mixing with air, and burning where the mix is right. It was solved once, in Python, and filmed as a ten second loop. The blanket on the chair is a cloth simulation.
-- **The mornings** (`src/dawn.ts`, `src/reel.ts`) are drawn from scratch, with no footage. For every pixel a shader works out the colour of the air, two sheets of cloud lit by whatever sunlight gets that far, and the sea, where each bit of water is a small mirror. The colour of the sky at every height of the sun is worked out beforehand by `tools/sky.py`. When you hold the screen the days go by in time with the music. Then the camera backs away until all 1,826,213 of them are on the screen. That wall is not stored anywhere: the shader works out which morning each pixel is looking at, picks one of eight for it, and reads it from one small picture.
-- **The lab** (`src/vat.ts`) is a laboratory of about 1960, lit the same way as the study: the lamp, the jar, the television and the cold light from the door are each stored on 330,000 points. The brain is not sculpted: its shape comes from a 7 Tesla MRI scan of one real brain. Its colour is painted on, its blood vessels were grown along the folds by a shortest path search, and the light that sinks into it was ray traced. The television shows the study live, and the computer's tapes start and stop.
-- **The hands** (`src/reel.ts`) are a 3D model (a sculpt by the Blender Studio, CC0) lit from behind, saved as sixteen pictures that each turn a little further than the last. The page fades between them, so the hands turn and sway as you raise them and there is no video to load. The second one is the same hand, flipped.
-- **The ladder** (`src/ladder.ts`) at the end is built in code out of a scan of old weathered wood. Every rung that breaks is made in four pieces whose splintered ends fit into each other, so nobody can see that it is already broken until it goes.
-- **Effects** (`src/fx.ts`): a split screen for the dream test, a dream filter, an ink drawing pass, burn-away edges on the furniture, 170,000 points that collapse into one light, and a scan and tear for the vat.
-- **Music** is by the composer Scott Buckley, fifteen pieces cut to fit. The long shots run on the music's own clock, so the cuts land on the beat (`src/audio.ts`).
-- **Speed** (`src/pace.ts`): the page times its own frames. On a slower computer it draws fewer pixels until it runs smoothly, and gives them back if that made no difference.
-- **Memory** (`src/pictures.ts`, `src/tidy.ts`): a phone closes a web page that takes too much memory, so each place is given back as soon as the story leaves it. Phones also get their own set of pictures in ASTC, the packed format their graphics chips read directly, which takes a sixth of the room or less. `tools/phone_pictures.py` makes them.
-- **Your place** is kept in the browser. If the page closes, it offers to carry on from the part you had got to, and "Parts" goes to any of them. A link can ask for one too, like `#vat`.
-- **Motion** is GSAP. Everything respects `prefers-reduced-motion`.
+The buttons, menus and layout aren't from a UI kit. They're just CSS in `src/style.css`.
 
-No AI generated images, music or sound are used. Most of the code was written with an AI assistant.
+Most of the code was written with an AI assistant. There are no AI images, music or sounds.
+
+## What's made for this, and what's real
+
+**Made for this**
+
+- **The sunrises** (`src/dawn.ts`). No footage. The page works out the colour of the sky, the clouds and the waves for every pixel.
+- **The wall of mornings** (`src/reel.ts`). All 1,826,213 of them. It isn't stored anywhere, the page figures out which morning each pixel is looking at.
+- **The black hole** (`src/hole.ts`). It follows every ray of light as it bends, which is why you can see the back of the disc over the top.
+- **The cave** (`src/cave.ts`). The thing making the shadows is one object that looks like a bird, a tree or a person depending on how you turn it.
+- **The study and the lab** (`src/room.ts`, `src/vat.ts`). The walls, floor, fireplace and windows are built in code, and the furniture is scanned. The clocks show your real time.
+- **The fire** (`src/flame.ts`). It's a gas simulation, saved as a loop.
+- **The ladder** (`src/ladder.ts`). Every rung is already broken before you step on it. The pieces just fit together so well you can't tell.
+- **The first screen** (`src/eclipse.ts`), **the smoke and dust** (`src/air.ts`), and **the embers** (`src/words.ts`).
+
+**Real, from other people**
+
+- The sun is actual NASA footage.
+- The stars are a real map of the night sky.
+- The galaxy, the pillars and the cliffs are real telescope photos, cut apart and given depth so the camera can fly through them.
+- The brain is from an MRI scan of a real brain.
+- The map on the wall is from 1641, and the rug is a real one from the Met.
+
+It also keeps an eye on how fast your computer is and draws less if it's struggling (`src/pace.ts`), and phones get their own smaller pictures (`src/pictures.ts`). If you close it, it remembers where you were.
 
 ## Credits
 
