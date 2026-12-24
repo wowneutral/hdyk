@@ -13,7 +13,7 @@
 const BASE = import.meta.env.BASE_URL;
 const NS = 56, NA = 40, NE = 64, S0 = -12, S1 = 15;
 
-/** One morning. `place` 0: a coast with a town. 1: mountains in fog. 2: open sea. 3: dunes. */
+/** One morning. `place` 0: a coast with a town. 1: mountains in fog. 2: open sea. 3: dunes. 4: a city across the water. */
 export type Day = { place: number; seed: number; /** how much cloud, 0 to 1 */ cloud: number; /** size of the clouds */ big: number; high: number; haze: number; wind: number; warm: number; /** how long the lens is: 1 is wide, 8 makes the sun huge */ zoom: number };
 export const day = (d: Partial<Day>): Day => ({ place: 0, seed: 1, cloud: 0.5, big: 1, high: 0.5, haze: 0.3, wind: 0.5, warm: 0, zoom: 1, ...d });
 
@@ -70,6 +70,19 @@ vec3 town(float a, float y, float wide, float stretch, Day D){
     float dx = (a - at) / wide, dy = stretch > 0.0 ? 0.0 : (y - up) / wide; float m = exp(-dx * dx - dy * dy) + (stretch > 0.0 ? 0.0 : 0.05 * exp(-(dx * dx + dy * dy) * 0.06)); s += mix(vec3(1.5, 0.52, 0.10), vec3(1.4, 0.86, 0.42), h2(id + 13.0)) * on * (0.15 + pow(h2(id + 15.0), 4.0)) * m; } }
   return s * 0.00055 * smoothstep(1.0, -7.0, D.a.x); }
 
+// one row of buildings: how tall it is here, and which building this is
+vec3 blocks(float a, float n, float sd, float tall){ float x = a * n, i = floor(x), f = x - i, c = (i + 0.5) / n, r = h2(vec2(i, sd)), w = 0.40 + 0.10 * h2(vec2(i, sd + 3.0)), mid = exp(-pow((c - 0.10) * 4.6, 2.0)) + 0.42 * exp(-pow((c + 0.24) * 7.0, 2.0)) + 0.10; float up = tall * (0.20 + 0.80 * pow(r, 2.0)) * mid, d = abs(f - 0.5), v = up * step(d, w);
+  if (r > 0.62) v = max(v, up * 1.07 * step(d, w * 0.66)); if (r > 0.93) v = max(v, up * 1.24 * step(d, 0.022)); return vec3(v, i, f); }
+vec4 across(float az, float e, float px, Day D, float sunAz, bool full){
+  float S = D.a.x; vec3 h = air(0.012, az - sunAz, S), up = air(0.9, 1.6, S); vec4 c = vec4(0.0);
+  if (D.a.z < 4.5) { float glow = exp(-abs(az - sunAz) * 5.0); vec3 lit = light(0.2, S);
+    for (int i = 0; i < 5; i++) { float k = float(i) / 4.0; vec3 b = blocks(az + k * 0.031, mix(210.0, 74.0, k), D.a.w + float(i) * 9.0, mix(0.058, 0.050, k)); float a = smoothstep(-px, px, b.x - e); if (a <= 0.0) continue;
+      // far ones are nearly the colour of the air, and all of them stand in the haze
+      float hz = mix(0.90, 0.40, k) + 0.34 * exp(-e * 46.0) * D.b.w; vec3 q = mix(up * 0.045 + h * 0.03, h * (0.66 + 0.30 * glow), clamp(hz, 0.0, 0.97)); q += lit * 0.010 * glow * smoothstep(0.30, 0.49, abs(b.z - 0.5)) * (1.0 - k * 0.5);
+      if (full) { vec2 g = vec2(b.z * mix(6.0, 11.0, k), e * mix(1500.0, 900.0, k)), id = floor(g), f = abs(fract(g) - 0.5); float see = clamp(1.6 - px * 900.0, 0.0, 1.0), pane = step(f.x, 0.30) * step(f.y, 0.30); q *= 1.0 - 0.16 * pane * see * k; float on = step(0.80, h2(id + vec2(b.y * 13.0, 40.0 * k))) * mix(0.18, pane, see); q += vec3(1.3, 0.74, 0.34) * on * 0.0011 * smoothstep(2.0, -4.0, S) * mix(0.25, 1.0, k); }
+      c = mix(c, vec4(q, 1.0), a); } return c; }
+  return c; }
+
 /** What one morning looks like at one place in its frame, before it is developed. pw is the size of a pixel, in frames. */
 vec3 raw(vec2 q, float pw, Day D){
   float kay = 0.80 / D.d.w;   vec3 v = vec3((q.x - 0.5) * 1.5 * kay, (q.y - D.d.y) * kay, 1.0), d = normalize(v); float px = pw * 1.5 * kay * d.z, sunAz = atan((D.a.y - 0.5) * 1.5 * kay), S = D.a.x; vec2 toSun = vec2(sin(sunAz), cos(sunAz)); float az = atan(d.x, d.z);
@@ -99,7 +112,7 @@ vec3 raw(vec2 q, float pw, Day D){
       c = mix(c, mix(ground, low * (0.60 + 0.50 * glow) + lit * 0.010 * ga, hz), a); }
     return c; }
   float land = D.a.z < 0.5 ? coast(az, D) : 0.0, e = d.y; vec3 c;
-  if (e > 0.0) { c = above(d, vec2(px), D, toSun, sunAz, true); if (land > 0.0) { float a = smoothstep(-px, px, land - e); vec3 h = air(0.012, az - sunAz, S); c = mix(c, air(0.9, 1.6, S) * 0.05 + h * (0.30 + 0.35 * D.b.w) * (0.8 + 0.4 * smoothstep(0.02, 0.0, e)), a); c += town(az, e, max(0.0011, px * 0.85), 0.0, D); } return c; }
+  if (e > 0.0) { c = above(d, vec2(px), D, toSun, sunAz, true); if (land > 0.0) { float a = smoothstep(-px, px, land - e); vec3 h = air(0.012, az - sunAz, S); c = mix(c, air(0.9, 1.6, S) * 0.05 + h * (0.30 + 0.35 * D.b.w) * (0.8 + 0.4 * smoothstep(0.02, 0.0, e)), a); c += town(az, e, max(0.0011, px * 0.85), 0.0, D); } if (D.a.z > 3.5) { vec4 l = across(az, e, px, D, sunAz, true); c = mix(c, l.rgb, l.a); } return c; }
   // the sea
   float hgt = 3.2, t = hgt / max(-e, 1e-5), foot = t * px, lng = foot / max(-e, 1e-4); vec2 p = d.xz * t, dir = d.xz / length(d.xz), gx = vec2(dir.y, -dir.x) * foot, gy = dir * lng, w = vec2(0.6, 0.8) * D.c.y; float W = D.c.z;
   vec3 A = textureGrad(tSea, p / 61.0 + w * 0.030, gx / 61.0, gy / 61.0).rgb, B = textureGrad(tSea, p.yx / 17.0 - w * 0.062 + 0.3, gx.yx / 17.0, gy.yx / 17.0).rgb, C = textureGrad(tSea, p / 4.7 + w.yx * 0.16 + 0.7, gx / 4.7, gy / 4.7).rgb;
@@ -109,6 +122,7 @@ vec3 raw(vec2 q, float pw, Day D){
   float sg = sqrt(lost), graze = max(-e, 0.0); vec3 n = normalize(vec3(-s.x, 1.0, -s.y)); float cv = max(dot(-d, n), 0.0) + sg * 0.55 * exp(-graze * graze / (2.0 * lost + 1e-5)) + 0.004; vec3 r = d + 2.0 * n * max(dot(-d, n), 0.004); r.y = abs(r.y) + sg * 1.15 * exp(-graze / (sg * 2.0 + 1e-4)); r = normalize(r);
   float F = 0.02 + 0.98 * pow(1.0 - clamp(cv, 0.0, 1.0), 5.0); F *= mix(1.0, 0.74, smoothstep(0.10, 0.0, graze) * W); float ra = atan(r.x, r.z);
   vec3 R = above(r, vec2(px * 3.0, sg * 1.1 + px), D, toSun, sunAz, false); if (D.a.z < 0.5) { float l = coast(ra, D); R = mix(R, air(0.012, ra - sunAz, S) * 0.26, smoothstep(-sg * 0.7, sg * 0.7 + 0.002, l - r.y * 0.8) * smoothstep(0.15, 0.03, graze)); }
+  if (D.a.z > 3.5) { vec4 l = across(ra, max(r.y * 0.86, 0.0), max(sg * 0.55, px), D, sunAz, false); R = mix(R, l.rgb, l.a * 0.96); }
   c = R * F + (air(1.2, 1.5, S) * vec3(0.020, 0.052, 0.066) + air(0.3, 0.4, S) * vec3(0.006, 0.012, 0.012));
   // the path of light
   vec3 beam = light(0.0, S); if (S > -1.2) { float se = radians(max(S, 0.10)); vec3 L = vec3(toSun.x * cos(se), sin(se), toSun.y * cos(se)), h = normalize(L - d); vec2 want = -h.xz / max(h.y, 0.03) - s; float v2 = lost + 0.0016, G = exp(-dot(want, want) / (2.0 * v2)) / (2.0 * PI * v2), Fh = 0.02 + 0.98 * pow(1.0 - max(dot(h, L), 0.0), 5.0);
