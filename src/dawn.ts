@@ -13,7 +13,7 @@
 const BASE = import.meta.env.BASE_URL;
 const NS = 56, NA = 40, NE = 64, S0 = -12, S1 = 15;
 
-/** One morning. `place` 0: a coast with a town. 1: mountains in fog. 2: open sea. 3: dunes. 4: a city across the water. 5: a lake with pines round it. */
+/** One morning. `place` 0: a coast with a town. 1: mountains in fog. 2: open sea. 3: dunes. 4: a city across the water. 5: a lake with pines round it. 6: above the clouds. */
 export type Day = { place: number; seed: number; /** how much cloud, 0 to 1 */ cloud: number; /** size of the clouds */ big: number; high: number; haze: number; wind: number; warm: number; /** how long the lens is: 1 is wide, 8 makes the sun huge */ zoom: number };
 export const day = (d: Partial<Day>): Day => ({ place: 0, seed: 1, cloud: 0.5, big: 1, high: 0.5, haze: 0.3, wind: 0.5, warm: 0, zoom: 1, ...d });
 
@@ -99,7 +99,7 @@ vec3 raw(vec2 q, float pw, Day D){
       float rip = texture(tSea, vec2(az * mix(9.0, 2.6, k) + y * 2.0, y * mix(30.0, 9.0, k))).b - 0.5, far = 60.0 * pow(0.02, k), hz = 1.0 - exp(-far / mix(60.0, 22.0, D.b.w)); vec3 sand = vec3(0.78, 0.50, 0.30);
       vec3 q = sand * (amb * 0.24 * (1.0 + rip * 0.5 * k) + low * 0.10 + lit * (0.078 * side * (0.35 + 1.1 * glow) * (1.0 + rip * 0.9 * k) + 0.075 * rim) * smoothstep(-0.6, 1.4, S)); c = mix(c, mix(q, low * (0.62 + 0.4 * glow), hz), a); }
     return c; }
-  if (D.a.z > 0.5 && D.a.z < 1.5) {                                          // mountains
+  if ((D.a.z > 0.5 && D.a.z < 1.5) || D.a.z > 5.5) {                                          // mountains
     vec3 c = above(vec3(d.x, max(d.y, 0.0005), d.z), vec2(px), D, toSun, sunAz, true); float y = v.y / length(v.xz); vec3 low = air(0.02, az - sunAz, S), lit = light(1.0, S), amb = air(1.0, 1.5, S);
     float glow = exp(-abs(az - sunAz) * 2.2), ga = exp(-abs(az - sunAz) * 5.0);
     // a sheet of fog lies in the valleys, and the camera is above it. The bumps in it catch the light on the side of the sun
@@ -107,6 +107,7 @@ vec3 raw(vec2 q, float pw, Day D){
       vec2 e = toSun * 0.42; float a0 = textureGrad(tFog, p * k1, gx * k1, gy * k1).r, a1 = textureGrad(tFog, (p + e) * k1, gx * k1, gy * k1).r, b0 = textureGrad(tFog, p * k2 + 0.4, gx * k2, gy * k2).r, b1 = textureGrad(tFog, (p + e * 0.4) * k2 + 0.4, gx * k2, gy * k2).r, c0 = textureGrad(tFog, p * k3, gx * k3, gy * k3).g, c1 = textureGrad(tFog, (p + e * 0.12) * k3, gx * k3, gy * k3).g;
       float rel = (a0 - a1) * 2.6 + (b0 - b1) * 1.9 + (c0 - c1) * 0.55, h = a0 * 0.6 + b0 * 0.3 + c0 * 0.1, sunny = clamp(0.30 + rel * 1.7, 0.0, 1.0); vec3 up_ = air(1.1, 1.5, S) * 0.95;
       deck = up_ * (0.42 + 0.75 * h) + low * 0.12 * (0.3 + glow) + lit * (0.004 + 0.075 * sunny * sunny * (0.35 + 1.1 * glow)) * smoothstep(-0.8, 1.2, S); deck = mix(low * (0.72 + 0.45 * glow), deck, exp(-t / 26.0)); c = mix(c, deck, smoothstep(-0.004, -0.012, d.y)); }
+    if (D.a.z > 5.5) return c;                                               // above the clouds there is nothing but clouds
     for (int i = 0; i < 5; i++) {
       float k = float(i) / 4.0, dist = 60.0 * pow(0.065, k), sc = mix(3.4, 1.7, k), h = hills(az * sc * 2.2 + float(i) * 17.0 + D.a.w * 3.1, D.a.w + float(i), mix(0.48, 0.50, k)), base = -0.42 / dist, top = base + (h - mix(0.40, 0.50, k)) * mix(0.085, 0.27, k) * smoothstep(0.0, 0.25, h);
       float a = smoothstep(-px, px, top - y) * smoothstep(base - 0.004, base + mix(0.004, 0.035, k), y + (texture(tFog, vec2(az * 1.9 + k * 3.0 + D.c.x * 0.01, y * 3.0)).r - 0.5) * mix(0.012, 0.10, k)); if (a <= 0.0) continue;
