@@ -187,6 +187,7 @@ export type Shot = { edge: number; sun: number; at: (t: number) => { d: Day; sun
 const HOME = day({ place: 0, seed: 1, cloud: 0.54, big: 1.5, high: 0.55, haze: 0.3, wind: 0.5 });
 /** The clouds go by quickly while the sun comes up, and then hardly at all. */
 const blown = (t: number) => 0.09 * t + 4.2 * (1 - Math.exp(-Math.pow(Math.max(0, t) / 8, 2)));
+const LAKE = day({ place: 5, seed: 4, cloud: 0.40, big: 1.3, high: 0.7, haze: 0.6, wind: 0.10 });
 const LOW = -10.5;
 // from, to, the beat the sun comes up on, and the weather
 const CUTS: [number, number, number, Day][] = [
@@ -206,7 +207,7 @@ export const SHOTS = {
   night: { edge: 0.44, sun: 0.40, at: (t) => ({ d: HOME, sun: LOW, gone: 0.09 * t }) },
   one: { edge: 0.44, sun: 0.40, at: (t) => ({ d: HOME, sun: rising(t, 10.2, LOW, 6.6, 6.5), gone: blown(t) }) },
   two: { edge: 0.50, sun: 0.58, at: (t) => ({ d: day({ place: 1, seed: 5, cloud: 0.36, big: 1.2, high: 0.7, haze: 0.4 }), sun: rising(t, 3.85, -5.5, 6.2, 5), gone: blown(t + 3) }) },
-  three: { edge: 0.44, sun: 0.56, at: (t) => ({ d: day({ place: 2, seed: 34, cloud: 0.74, big: 2.4, high: 0.3, haze: 0.4, wind: 0.85 }), sun: rising(t, 2.35, -3.6, 4.6, 5), gone: blown(t + 4) }) },
+  three: { edge: 0.44, sun: 0.56, at: (t) => ({ d: LAKE, sun: rising(t, 2.35, -4.2, 7.5, 5), gone: blown(t + 4) }) },
   cut: { edge: 0.44, sun: 0.56, at: (t) => cutAt(CUTS.findIndex((c) => t < c[1]), t) },
   late: { edge: 0.44, sun: 0.40, at: (t) => ({ d: HOME, sun: rising(t, 5.3, -6, 6.8, 5), gone: 7 + blown(t) }) },
 } satisfies Record<string, Shot>;
