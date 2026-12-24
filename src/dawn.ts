@@ -14,13 +14,13 @@ const BASE = import.meta.env.BASE_URL;
 const NS = 56, NA = 40, NE = 64, S0 = -12, S1 = 15;
 
 /** One morning. `place` 0: a coast with a town. 1: mountains. 2: open sea. */
-export type Day = { place: number; seed: number; /** how much cloud, 0 to 1 */ cloud: number; /** size of the clouds */ big: number; high: number; haze: number; wind: number; warm: number };
-export const day = (d: Partial<Day>): Day => ({ place: 0, seed: 1, cloud: 0.5, big: 1, high: 0.5, haze: 0.3, wind: 0.5, warm: 0, ...d });
+export type Day = { place: number; seed: number; /** how much cloud, 0 to 1 */ cloud: number; /** size of the clouds */ big: number; high: number; haze: number; wind: number; warm: number; /** how long the lens is: 1 is wide, 8 makes the sun huge */ zoom: number };
+export const day = (d: Partial<Day>): Day => ({ place: 0, seed: 1, cloud: 0.5, big: 1, high: 0.5, haze: 0.3, wind: 0.5, warm: 0, zoom: 1, ...d });
 
 export const DAWN = `
 uniform highp sampler3D tSky; uniform sampler2D tSun, tFog, tSea;
-struct Day { vec4 a, b, c, d; };   // a: height of the sun (degrees), where it is across, place, seed.  b: cloud, size, high cloud, haze.  c: how far the clouds have gone, seconds, wind, how bright.  d: lights out, height of the horizon in the frame, warmth, -
-const float KAY = 0.80, PI = 3.14159265;
+struct Day { vec4 a, b, c, d; };   // a: height of the sun (degrees), where it is across, place, seed.  b: cloud, size, high cloud, haze.  c: how far the clouds have gone, seconds, wind, how bright.  d: lights out, height of the horizon in the frame, warmth, how long the lens is
+const float PI = 3.14159265;
 float n1(float x, float s){ float i = floor(x), f = x - i; f = f * f * f * (f * (6.0 * f - 15.0) + 10.0); return mix(h2(vec2(i, s)), h2(vec2(i + 1.0, s)), f); }
 float hills(float x, float s, float rough){ float a = 0.5, v = 0.0; for (int i = 0; i < 6; i++) { v += a * n1(x, s + float(i) * 7.3); x = x * 2.07 + 3.1; a *= rough; } return v; }
 vec3 air(float el, float az, float sun){ float e = pow(clamp(el, 0.0, 1.0) / (PI * 0.5), 1.0 / 2.2), a = pow(clamp(abs(az), 0.0, PI) / PI, 1.0 / 1.6), s = clamp((sun + 12.0) / 27.0, 0.0, 1.0); return texture(tSky, vec3((e * 63.0 + 0.5) / 64.0, (a * 39.0 + 0.5) / 40.0, (s * 55.0 + 0.5) / 56.0)).rgb * 0.05; }
@@ -72,7 +72,7 @@ vec3 town(float a, float y, float wide, float stretch, Day D){
 
 /** What one morning looks like at one place in its frame, before it is developed. pw is the size of a pixel, in frames. */
 vec3 raw(vec2 q, float pw, Day D){
-  vec3 v = vec3((q.x - 0.5) * 1.5 * KAY, (q.y - D.d.y) * KAY, 1.0), d = normalize(v); float px = pw * 1.5 * KAY * d.z, sunAz = atan((D.a.y - 0.5) * 1.5 * KAY), S = D.a.x; vec2 toSun = vec2(sin(sunAz), cos(sunAz)); float az = atan(d.x, d.z);
+  float kay = 0.80 / D.d.w;   vec3 v = vec3((q.x - 0.5) * 1.5 * kay, (q.y - D.d.y) * kay, 1.0), d = normalize(v); float px = pw * 1.5 * kay * d.z, sunAz = atan((D.a.y - 0.5) * 1.5 * kay), S = D.a.x; vec2 toSun = vec2(sin(sunAz), cos(sunAz)); float az = atan(d.x, d.z);
   if (D.a.z > 0.5 && D.a.z < 1.5) {                                          // mountains
     vec3 c = above(vec3(d.x, max(d.y, 0.0005), d.z), vec2(px), D, toSun, sunAz, true); float y = v.y / length(v.xz); vec3 low = air(0.02, az - sunAz, S), lit = light(1.0, S), amb = air(1.0, 1.5, S);
     float glow = exp(-abs(az - sunAz) * 2.2), ga = exp(-abs(az - sunAz) * 5.0);
@@ -146,7 +146,7 @@ export async function makeDawn(gl: WebGL2RenderingContext, small: boolean) {
     use(u: (n: string) => WebGLUniformLocation | null) { [[gl.TEXTURE_3D, sky, "tSky"], [gl.TEXTURE_2D, sun, "tSun"], [gl.TEXTURE_2D, made[0], "tFog"], [gl.TEXTURE_2D, made[1], "tSea"]].forEach(([t, x, n], i) => { gl.activeTexture(gl.TEXTURE4 + i); gl.bindTexture(t as number, x as WebGLTexture); gl.uniform1i(u(n as string), 4 + i); }); },
     /** Hand one morning to the shader. */
     put(u: (n: string) => WebGLUniformLocation | null, name: string, d: Day, s: { sun: number; x: number; edge: number; gone: number; time: number; out?: number; expo?: number }) {
-      gl.uniform4f(u(`${name}.a`), s.sun, s.x, d.place, d.seed); gl.uniform4f(u(`${name}.b`), d.cloud, d.big, d.high, d.haze); gl.uniform4f(u(`${name}.c`), s.gone, s.time, d.wind, bright(s.sun) * (s.expo ?? 1)); gl.uniform4f(u(`${name}.d`), s.out ?? 0, s.edge, d.warm, 0);
+      gl.uniform4f(u(`${name}.a`), s.sun, s.x, d.place, d.seed); gl.uniform4f(u(`${name}.b`), d.cloud, d.big, d.high, d.haze); gl.uniform4f(u(`${name}.c`), s.gone, s.time, d.wind, bright(s.sun) * (s.expo ?? 1)); gl.uniform4f(u(`${name}.d`), s.out ?? 0, s.edge, d.warm, d.zoom);
     },
   };
 }
