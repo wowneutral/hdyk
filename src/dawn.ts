@@ -189,18 +189,18 @@ const HOME = day({ place: 0, seed: 1, cloud: 0.54, big: 1.5, high: 0.55, haze: 0
 const blown = (t: number) => 0.09 * t + 4.2 * (1 - Math.exp(-Math.pow(Math.max(0, t) / 8, 2)));
 const LAKE = day({ place: 5, seed: 4, cloud: 0.40, big: 1.3, high: 0.7, haze: 0.6, wind: 0.10 });
 const LOW = -10.5;
-// from, to, the beat the sun comes up on, and the weather
-const CUTS: [number, number, number, Day][] = [
-  [0, 1.52, 0.83, day({ place: 2, seed: 3, cloud: 0.62, big: 2.2, high: 0.3, wind: 0.8 })],
-  [1.52, 3.0, 2.29, day({ place: 1, seed: 8, cloud: 0.30, big: 1.2, high: 0.8, haze: 0.5 })],
-  [3.0, 4.12, 3.76, day({ place: 0, seed: 6, cloud: 0.72, big: 1.1, high: 0.4, wind: 0.3 })],
-  [4.12, 4.92, 4.49, day({ place: 2, seed: 11, cloud: 0.12, big: 1.4, high: 0.9, wind: 0.6 })],
-  [4.92, 5.62, 5.22, day({ place: 1, seed: 14, cloud: 0.60, big: 1.8, high: 0.5, haze: 0.8 })],
-  [5.62, 6.34, 5.95, day({ place: 2, seed: 19, cloud: 0.80, big: 2.8, high: 0.2, wind: 1.0 })],
-  [6.34, 6.98, 6.68, day({ place: 0, seed: 23, cloud: 0.36, big: 1.0, high: 0.8, wind: 0.4 })],
-  [6.98, 99, 8.14, day({ place: 2, seed: 27, cloud: 0.50, big: 1.7, high: 0.6, wind: 0.5 })],
+// from, to, the beat the sun comes up on, how high it gets, and the weather
+const CUTS: [number, number, number, number, Day][] = [
+  [0, 1.52, 0.83, 3.6, day({ place: 2, seed: 3, cloud: 0.62, big: 2.2, high: 0.3, wind: 0.8 })],
+  [1.52, 3.0, 2.29, 3.6, day({ place: 1, seed: 8, cloud: 0.30, big: 1.2, high: 0.8, haze: 0.5 })],
+  [3.0, 4.12, 3.76, 3.6, day({ place: 0, seed: 6, cloud: 0.72, big: 1.1, high: 0.4, wind: 0.3 })],
+  [4.12, 4.92, 4.49, 3.6, day({ place: 2, seed: 11, cloud: 0.12, big: 1.4, high: 0.9, wind: 0.6 })],
+  [4.92, 5.62, 5.22, 3.6, day({ place: 1, seed: 14, cloud: 0.60, big: 1.8, high: 0.5, haze: 0.8 })],
+  [5.62, 6.34, 5.95, 3.6, day({ place: 2, seed: 19, cloud: 0.80, big: 2.8, high: 0.2, wind: 1.0 })],
+  [6.34, 6.98, 6.68, 3.6, day({ place: 0, seed: 23, cloud: 0.36, big: 1.0, high: 0.8, wind: 0.4 })],
+  [6.98, 99, 8.14, 5.5, day({ place: 2, seed: 27, cloud: 0.50, big: 1.7, high: 0.6, wind: 0.5 })],
 ];
-const cutAt = (i: number, t: number) => { const [a, b, on, d] = CUTS[i], last = b > 50; return { d, sun: rising(t - a + 0.5, on - a + 0.5, -2.4, last ? 5.5 : 3.6, last ? 3.2 : 1.3), gone: blown(t - a + 4) + a }; };
+const cutAt = (i: number, t: number) => { const [a, b, on, to, d] = CUTS[i], last = b > 50; return { d, sun: rising(t - a + 0.5, on - a + 0.5, -2.4 / Math.sqrt(d.zoom), to, last ? 3.2 : 0.62), gone: blown(t - a + 4) + a }; };
 /** While one day turns into the next there are two of them: the one before, and how much of it is left. */
 export function dayBefore(t: number) { const i = CUTS.findIndex((c) => t < c[1]), k = (t - CUTS[i][0]) / 0.42; return i > 0 && k < 1 ? { ...cutAt(i - 1, t), left: 1 - k * k * (3 - 2 * k) } : null; }
 export const SHOTS = {
@@ -213,4 +213,4 @@ export const SHOTS = {
 } satisfies Record<string, Shot>;
 export type ShotName = keyof typeof SHOTS;
 /** The eight that the wall is made of. */
-export const WALL: Day[] = [HOME, CUTS[0][3], CUTS[1][3], CUTS[2][3], CUTS[3][3], CUTS[4][3], CUTS[5][3], day({ place: 0, seed: 41, cloud: 0.45, big: 1.9, high: 0.4, wind: 0.6, haze: 0.6 })];
+export const WALL: Day[] = [HOME, CUTS[0][4], CUTS[1][4], CUTS[2][4], CUTS[3][4], CUTS[4][4], CUTS[5][4], day({ place: 0, seed: 41, cloud: 0.45, big: 1.9, high: 0.4, wind: 0.6, haze: 0.6 })];
