@@ -84,35 +84,58 @@ It also keeps an eye on how fast your computer is and draws less if it's struggl
 
 ## Credits
 
-**Music:** Scott Buckley (www.scottbuckley.com.au), released under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): Titan, Adrift Among Infinite Stars, Shadows and Dust, Passage of Time, Midvinter, Reverie, Monomyth: The Encounter, Time and Space, Aurora, Hymn to the Dawn, Race the Sun, Uprising, Decoherence, Stars in Her Skies, Last and First Light. Cut to length, joined and re-encoded for this page.
+None of this works without these people.
 
-**The sun:** Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams, by way of [Helioviewer.org](https://helioviewer.org).
+**Music:** [Scott Buckley](https://www.scottbuckley.com.au), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): [Titan](https://www.scottbuckley.com.au/library/titan), [Adrift Among Infinite Stars](https://www.scottbuckley.com.au/library/adrift-among-infinite-stars), [Shadows and Dust](https://www.scottbuckley.com.au/library/shadows-and-dust), [Passage of Time](https://www.scottbuckley.com.au/library/passage-of-time), [Midvinter](https://www.scottbuckley.com.au/library/midvinter), [Reverie](https://www.scottbuckley.com.au/library/reverie), [Monomyth: The Encounter](https://www.scottbuckley.com.au/library/), [Time and Space](https://www.scottbuckley.com.au/library/time-and-space), [Aurora](https://www.scottbuckley.com.au/library/aurora), [Hymn to the Dawn](https://www.scottbuckley.com.au/library/hymn-to-the-dawn), [Race the Sun](https://www.scottbuckley.com.au/library/race-the-sun), [Uprising](https://www.scottbuckley.com.au/library/uprising), [Decoherence](https://www.scottbuckley.com.au/library/decoherence), [Stars in Her Skies](https://www.scottbuckley.com.au/library/stars-in-her-skies), [Last and First Light](https://www.scottbuckley.com.au/library/last-and-first-light). Cut to length, joined and compressed for this page.
 
-**The sunrises:** drawn by the page. The method for the sky follows Sébastien Hillaire, "A Scalable and Production Ready Sky and Atmosphere Rendering Technique" (2020).
+**The sun:** NASA's [Solar Dynamics Observatory](https://sdo.gsfc.nasa.gov), 19 July and 31 August 2012. Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams, by way of [Helioviewer.org](https://helioviewer.org).
 
-**The sky:** [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851), NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC.
+**The stars:** [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851), NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC.
 
-**The galaxy:** [Messier 83](https://www.eso.org/public/images/eso0825a/), ESO, CC BY 4.0. **The pillars:** [the Pillars of Creation](https://esahubble.org/images/heic1501a/), NASA, ESA/Hubble and the Hubble Heritage Team, CC BY 4.0. **The ridge:** [the Cosmic Cliffs](https://esawebb.org/images/weic2205a/), NASA, ESA, CSA, and STScI, CC BY 4.0. All three were cut out, their stars were removed, and they were given depth.
+**The moon:** [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), NASA's Scientific Visualization Studio, from Lunar Reconnaissance Orbiter photographs.
+
+**The galaxy:** [Messier 83](https://www.eso.org/public/images/eso0825a/), ESO, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). **The pillars:** [the Pillars of Creation](https://esahubble.org/images/heic1501a/), NASA, ESA/Hubble and the Hubble Heritage Team, CC BY 4.0. **The cliffs:** [the Cosmic Cliffs](https://esawebb.org/images/weic2205a/), NASA, ESA, CSA, and STScI, CC BY 4.0. All three were cut out, had their stars removed, and were given depth.
+
+**The sky in the sunrises:** the page draws it, using the method from Sébastien Hillaire's paper, [A Scalable and Production Ready Sky and Atmosphere Rendering Technique](https://diglib.eg.org/handle/10.1111/cgf14050) (2020).
+
+**The brain:** [7 Tesla MRI of the ex vivo human brain at 100 micron resolution](https://openneuro.org/datasets/ds002179), Edlow and others, 2019, CC0. The colour and blood vessels were added.
+
+**The hands:** from the [Human Base Meshes](https://www.blender.org/download/demo-files/) by the Blender Studio, CC0. The second one is the same hand, flipped. The sky behind them is from [Close Up Shot of a Human's Hand](https://www.pexels.com/video/close-up-shot-of-a-human-s-hand-8928261/) by SHVETS production, under the [Pexels licence](https://www.pexels.com/license/).
 
 **The map:** Henricus Hondius, [Nova totius terrarum orbis geographica ac hydrographica tabula](https://www.loc.gov/item/2017585792/), Amsterdam, 1641. Library of Congress, Geography and Map Division. Public domain.
 
-**The rug:** ["Star Ushak" carpet](https://www.metmuseum.org/art/collection/search/445364), 16th to 17th century. The Metropolitan Museum of Art, open access (CC0). Straightened from the museum's photograph.
+**The rug:** ["Star Ushak" carpet](https://www.metmuseum.org/art/collection/search/445364), 16th to 17th century. The Metropolitan Museum of Art, open access (CC0). Straightened from the museum's photo.
 
-**Models, textures and HDRIs**, all CC0, from [Poly Haven](https://polyhaven.com): ArmChair_01, ClassicNightstand_01, GothicCabinet_01, Rockingchair_01, side_table_01, book_encyclopedia_set_01, marble_bust_01, brass_candleholders, brass_goblets, wooden_candlestick, food_apple_01, fancy_picture_frame_02, ornate_mirror_01, antique_ceramic_vase_01, vintage_grandfather_clock_01, vintage_pocket_watch, vintage_oil_lamp, round_spectacles, potted_plant_01, wicker_basket_01, Television_01, metal_office_desk, metal_stool_01, metal_tool_chest, metal_trash_can, worn_metal_rack, desk_lamp_arm_01, hanging_industrial_lamp, industrial_wall_lamp, vintage_microscope, vintage_spacecraft_instrument, power_box_01, utility_box_02, wall_clock, clipboard; textures wood_table_worn, fine_grained_wood, rough_wood, white_plaster_02, marble_01, castle_brick_02_red, pine_bark, velour_velvet, poly_wool_herringbone, rock_face_03, rock_wall_03, concrete_floor_worn_001; HDRIs table_mountain_1, kloofendal_48d_partly_cloudy_puresky, kloofendal_overcast_puresky.
+**Sounds:**
 
-**The brain:** "7 Tesla MRI of the ex vivo human brain at 100 micron resolution", Edlow and others, 2019. [OpenNeuro ds002179](https://openneuro.org/datasets/ds002179), CC0.
+- Fire, campfire, cave, clock, wind and water by Joseph Sardin, [BigSoundBank](https://bigsoundbank.com), CC0
+- Orchestra hits and bells from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, CC0
+- Harp from [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) by Nicholaus P. Brosowsky, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- Pages, cloth, doors, machines and breaking wood by [Kenney](https://kenney.nl), CC0
+- Rain: [Rain against the window](https://commons.wikimedia.org/wiki/File:Rain_against_the_window.ogg), Wikimedia Commons, public domain
 
-**The sky behind the hands:** ["Close Up Shot of a Human's Hand"](https://www.pexels.com/video/close-up-shot-of-a-human-s-hand-8928261/) by SHVETS production, under the [Pexels licence](https://www.pexels.com/license/).
+All of them were trimmed and compressed.
 
-**Sounds:** fire, campfire, cave, clock, wind and water recordings by Joseph Sardin, [BigSoundBank](https://bigsoundbank.com) (CC0). Orchestra hits from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios (CC0). Harp from [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) by Nicholaus P. Brosowsky (CC BY 3.0). Pages, cloth, doors, machines and breaking wood by Kenney (www.kenney.nl, CC0). Rain: "Rain against the window", Wikimedia Commons, public domain. All trimmed and re-encoded.
+**Fonts:** [Jost](https://fontsource.org/fonts/jost), and [IM Fell English](https://fontsource.org/fonts/im-fell-english) for the page on Descartes's desk. Both are under the SIL Open Font License, through Fontsource.
 
-**Fonts:** Jost, and IM Fell English for the page on Descartes's desk (all SIL Open Font License), via Fontsource.
+**Code from other repos:** [three.js](https://github.com/mrdoob/three.js) (MIT), [postprocessing](https://github.com/pmndrs/postprocessing) (Zlib), [troika-three-text](https://github.com/protectwise/troika) (MIT), [GSAP](https://github.com/greensock/GSAP) ([its own free license](https://gsap.com/standard-license)), [Vite](https://github.com/vitejs/vite) (MIT), [TypeScript](https://github.com/microsoft/TypeScript) (Apache 2.0). The phone pictures were packed with Arm's [astcenc](https://github.com/ARM-software/astc-encoder) (Apache 2.0).
 
-**Libraries:** three.js (MIT), postprocessing (Zlib), troika-three-text (MIT), GSAP (Standard License), Vite (MIT). The pictures for phones were packed with Arm's [astcenc](https://github.com/ARM-software/astc-encoder) (Apache 2.0).
+**Furniture, textures and skies:** all from [Poly Haven](https://polyhaven.com), CC0.
 
-**Quotations:** Descartes from John Veitch's translation of the Meditations (1901), Plato from Benjamin Jowett's Republic, Hume from the Enquiry itself, all in the public domain.
+<details>
+<summary>Every single one, with links</summary>
 
-## Sources
+Models: [ArmChair_01](https://polyhaven.com/a/ArmChair_01), [ClassicNightstand_01](https://polyhaven.com/a/ClassicNightstand_01), [GothicCabinet_01](https://polyhaven.com/a/GothicCabinet_01), [Rockingchair_01](https://polyhaven.com/a/Rockingchair_01), [side_table_01](https://polyhaven.com/a/side_table_01), [book_encyclopedia_set_01](https://polyhaven.com/a/book_encyclopedia_set_01), [marble_bust_01](https://polyhaven.com/a/marble_bust_01), [brass_candleholders](https://polyhaven.com/a/brass_candleholders), [brass_goblets](https://polyhaven.com/a/brass_goblets), [wooden_candlestick](https://polyhaven.com/a/wooden_candlestick), [food_apple_01](https://polyhaven.com/a/food_apple_01), [fancy_picture_frame_02](https://polyhaven.com/a/fancy_picture_frame_02), [ornate_mirror_01](https://polyhaven.com/a/ornate_mirror_01), [antique_ceramic_vase_01](https://polyhaven.com/a/antique_ceramic_vase_01), [vintage_grandfather_clock_01](https://polyhaven.com/a/vintage_grandfather_clock_01), [vintage_pocket_watch](https://polyhaven.com/a/vintage_pocket_watch), [vintage_oil_lamp](https://polyhaven.com/a/vintage_oil_lamp), [round_spectacles](https://polyhaven.com/a/round_spectacles), [potted_plant_01](https://polyhaven.com/a/potted_plant_01), [wicker_basket_01](https://polyhaven.com/a/wicker_basket_01), [Television_01](https://polyhaven.com/a/Television_01), [metal_office_desk](https://polyhaven.com/a/metal_office_desk), [metal_stool_01](https://polyhaven.com/a/metal_stool_01), [metal_tool_chest](https://polyhaven.com/a/metal_tool_chest), [metal_trash_can](https://polyhaven.com/a/metal_trash_can), [worn_metal_rack](https://polyhaven.com/a/worn_metal_rack), [desk_lamp_arm_01](https://polyhaven.com/a/desk_lamp_arm_01), [hanging_industrial_lamp](https://polyhaven.com/a/hanging_industrial_lamp), [industrial_wall_lamp](https://polyhaven.com/a/industrial_wall_lamp), [vintage_microscope](https://polyhaven.com/a/vintage_microscope), [vintage_spacecraft_instrument](https://polyhaven.com/a/vintage_spacecraft_instrument), [power_box_01](https://polyhaven.com/a/power_box_01), [utility_box_02](https://polyhaven.com/a/utility_box_02), [wall_clock](https://polyhaven.com/a/wall_clock), [clipboard](https://polyhaven.com/a/clipboard).
+
+Textures: [wood_table_worn](https://polyhaven.com/a/wood_table_worn), [fine_grained_wood](https://polyhaven.com/a/fine_grained_wood), [rough_wood](https://polyhaven.com/a/rough_wood), [white_plaster_02](https://polyhaven.com/a/white_plaster_02), [marble_01](https://polyhaven.com/a/marble_01), [castle_brick_02_red](https://polyhaven.com/a/castle_brick_02_red), [pine_bark](https://polyhaven.com/a/pine_bark), [velour_velvet](https://polyhaven.com/a/velour_velvet), [poly_wool_herringbone](https://polyhaven.com/a/poly_wool_herringbone), [rock_face_03](https://polyhaven.com/a/rock_face_03), [rock_wall_03](https://polyhaven.com/a/rock_wall_03), [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001). The limestone is made from marble_01, and the ladder's wood is rough_wood.
+
+Skies: [table_mountain_1](https://polyhaven.com/a/table_mountain_1), [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), [kloofendal_overcast_puresky](https://polyhaven.com/a/kloofendal_overcast_puresky).
+
+</details>
+
+**Quotes:** Descartes from John Veitch's translation (1901), Plato from Benjamin Jowett's, and Hume in his own words. All public domain.
+
+## What I read
 
 - Plato, *Republic*, book VII, around 375 BC, trans. Benjamin Jowett
 - Sextus Empiricus, *Outlines of Pyrrhonism*, around 200 CE
@@ -133,4 +156,4 @@ It also keeps an eye on how fast your computer is and draws less if it's struggl
 
 ## License
 
-The code is under the [MIT License](LICENSE). The music, pictures, models, sounds and fonts belong to the people in the credits and keep their own licenses.
+The code is under the [MIT License](LICENSE). The music, pictures, models, sounds and fonts belong to the people above and keep their own licenses.
