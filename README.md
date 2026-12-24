@@ -57,7 +57,7 @@ On a Mac you can just double click `Run How Do You Know.command`. `npm run build
 
 The buttons, menus and layout aren't from a UI kit. They're just CSS in `src/style.css`.
 
-Most of the code was written with an AI assistant. There are no AI images, music or sounds.
+no AI images, music or sounds!!!
 
 ## What's made for this, and what's real
 
