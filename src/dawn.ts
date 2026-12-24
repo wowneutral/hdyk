@@ -13,7 +13,7 @@
 const BASE = import.meta.env.BASE_URL;
 const NS = 56, NA = 40, NE = 64, S0 = -12, S1 = 15;
 
-/** One morning. `place` 0: a coast with a town. 1: mountains. 2: open sea. */
+/** One morning. `place` 0: a coast with a town. 1: mountains in fog. 2: open sea. 3: dunes. */
 export type Day = { place: number; seed: number; /** how much cloud, 0 to 1 */ cloud: number; /** size of the clouds */ big: number; high: number; haze: number; wind: number; warm: number; /** how long the lens is: 1 is wide, 8 makes the sun huge */ zoom: number };
 export const day = (d: Partial<Day>): Day => ({ place: 0, seed: 1, cloud: 0.5, big: 1, high: 0.5, haze: 0.3, wind: 0.5, warm: 0, zoom: 1, ...d });
 
@@ -73,6 +73,16 @@ vec3 town(float a, float y, float wide, float stretch, Day D){
 /** What one morning looks like at one place in its frame, before it is developed. pw is the size of a pixel, in frames. */
 vec3 raw(vec2 q, float pw, Day D){
   float kay = 0.80 / D.d.w;   vec3 v = vec3((q.x - 0.5) * 1.5 * kay, (q.y - D.d.y) * kay, 1.0), d = normalize(v); float px = pw * 1.5 * kay * d.z, sunAz = atan((D.a.y - 0.5) * 1.5 * kay), S = D.a.x; vec2 toSun = vec2(sin(sunAz), cos(sunAz)); float az = atan(d.x, d.z);
+  if (D.a.z > 2.5 && D.a.z < 3.5) {                                          // dunes
+    vec3 c = above(vec3(d.x, max(d.y, 0.0005), d.z), vec2(px), D, toSun, sunAz, true), low = air(0.02, az - sunAz, S), lit = light(0.3, S), amb = air(1.0, 1.5, S); float y = v.y / length(v.xz), glow = exp(-abs(az - sunAz) * 2.0);
+    for (int i = 0; i < 6; i++) { float k = float(i) / 5.0, sc = mix(5.2, 1.15, sqrt(k)), sd = D.a.w + float(i) * 5.0, x = az * sc + float(i) * 3.7, E = 0.012; 
+      #define CREST(X) (1.0 - abs(2.0 * n1(X, sd) - 1.0)) * 0.72 + 0.28 * n1((X) * 2.3 + 4.0, sd + 1.0)
+      float h = CREST(x), dh = (CREST(x + E) - CREST(x - E)) / (2.0 * E), top = mix(0.004, -0.40, pow(k, 1.55)) + (h - 0.55) * mix(0.016, 0.30, k), under = top - y, a = smoothstep(-px, px, under); if (a <= 0.0) continue;
+      // each one has a side in the light and a side in the dark, and the line between them wanders down from the top
+      float wander = (texture(tFog, vec2(az * 0.5 + k, y * 1.3)).r - 0.5) * 2.4 + under * mix(16.0, 3.4, k) * sin(x * 1.7 + sd), side = smoothstep(-0.55, 0.75, dh * clamp((sunAz - az + (h2(vec2(sd, 4.0)) - 0.5) * 0.7 + under * 1.1) * 3.0, -1.0, 1.0) * 0.55 + wander * 0.75 + 0.1), rim = exp(-under / (px * 2.0 + 0.0016)) * (0.3 + glow);
+      float rip = texture(tSea, vec2(az * mix(9.0, 2.6, k) + y * 2.0, y * mix(30.0, 9.0, k))).b - 0.5, far = 60.0 * pow(0.02, k), hz = 1.0 - exp(-far / mix(60.0, 22.0, D.b.w)); vec3 sand = vec3(0.78, 0.50, 0.30);
+      vec3 q = sand * (amb * 0.24 * (1.0 + rip * 0.5 * k) + low * 0.10 + lit * (0.078 * side * (0.35 + 1.1 * glow) * (1.0 + rip * 0.9 * k) + 0.075 * rim) * smoothstep(-0.6, 1.4, S)); c = mix(c, mix(q, low * (0.62 + 0.4 * glow), hz), a); }
+    return c; }
   if (D.a.z > 0.5 && D.a.z < 1.5) {                                          // mountains
     vec3 c = above(vec3(d.x, max(d.y, 0.0005), d.z), vec2(px), D, toSun, sunAz, true); float y = v.y / length(v.xz); vec3 low = air(0.02, az - sunAz, S), lit = light(1.0, S), amb = air(1.0, 1.5, S);
     float glow = exp(-abs(az - sunAz) * 2.2), ga = exp(-abs(az - sunAz) * 5.0);
