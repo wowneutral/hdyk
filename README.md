@@ -63,7 +63,7 @@ no AI images, music or sounds!!!
 
 **Made for this**
 
-- **The sunrises** (`src/dawn.ts`). No footage. The page works out the colour of the sky, the clouds and the waves for every pixel.
+- **The sunrises** (`src/dawn.ts`). No footage. The page works out the colour of the sky, the clouds and the waves for every pixel. There's a coast, a lake, dunes, a city, mountains, and one from above the clouds.
 - **The wall of mornings** (`src/reel.ts`). All 1,826,213 of them. It isn't stored anywhere, the page figures out which morning each pixel is looking at.
 - **The black hole** (`src/hole.ts`). It follows every ray of light as it bends, which is why you can see the back of the disc over the top.
 - **The cave** (`src/cave.ts`). The thing making the shadows is one object that looks like a bird, a tree or a person depending on how you turn it.
